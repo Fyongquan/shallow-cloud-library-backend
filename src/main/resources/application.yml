@@ -1,0 +1,94 @@
+spring:
+  application:
+    name: springboot-init
+  # 默认 dev 环境
+  profiles:
+    active: dev
+  # 支持 swagger3
+  mvc:
+    pathmatch:
+      matching-strategy: ant_path_matcher
+  # session 配置
+  session:
+    store-type: redis
+    # 30 天过期
+    timeout: 2592000
+  # 数据库配置
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3307/shallow_cloud_library
+    username: ${spring.datasource.username}
+    password: ${spring.datasource.password}
+  # Redis 配置
+  redis:
+    database: 1
+    host: localhost
+    port: 6380
+    timeout: 5000
+    password: ${spring.redis.password}
+  # Elasticsearch 配置
+#  elasticsearch:
+#    uris: http://localhost:9201
+  #    username: ${elasticsearch.username}
+  #    password: ${elasticsearch.password}
+  # 文件上传
+  servlet:
+    multipart:
+      # 大小限制
+      max-file-size: 10MB
+server:
+  address: 0.0.0.0
+  port: ${server.port}
+  servlet:
+    context-path: /api
+    # cookie 30 天过期
+    session:
+      cookie:
+        max-age: 2592000
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      logic-delete-field: isDelete # 全局逻辑删除的实体字段名
+      logic-delete-value: 1 # 逻辑已删除值（默认为 1）
+      logic-not-delete-value: 0 # 逻辑未删除值（默认为 0）
+# 微信相关
+wx:
+  # 微信公众平台
+  mp:
+    token: ${wx.mp.token}
+    aesKey: ${wx.mp.aesKey}
+    appId: ${wx.mp.appId}
+    secret: ${wx.mp.secret}
+    config-storage:
+      http-client-type: HttpClient
+      key-prefix: wx
+      redis:
+        host: 127.0.0.1
+        port: 6379
+        password: ${wx.mp.config-storage.redis.password}
+      type: Memory
+  # 微信开放平台
+  open:
+    appId: ${wx.open.appId}
+    appSecret: ${wx.open.appSecret}
+# 对象存储
+cos:
+  client:
+    accessKey: ${cos.client.accessKey}
+    secretKey: ${cos.client.secretKey}
+    region: ${cos.client.region}
+    bucket: ${cos.client.bucket}
+# 接口文档配置
+knife4j:
+  enable: true
+  openapi:
+    title: "接口文档"
+    version: 1.0
+    group:
+      default:
+        api-rule: package
+        api-rule-resources:
+          - com.fyq.shallowcloudlibrarybackend.controller
