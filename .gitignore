@@ -165,3 +165,4 @@ desktop.ini
 services/**/data/
 services/**/plugins/
 services/**/conf/
+src/main/resources/rebel.xml
