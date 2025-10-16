@@ -16,6 +16,7 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUpdateRequest
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
+import com.fyq.shallowcloudlibrarybackend.model.vo.PictureTagCategory;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureVO;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
@@ -24,7 +25,9 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.servlet.http.HttpServletRequest;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.List;
 
 /**
  * PictureController
@@ -176,5 +179,16 @@ public class PictureController {
         boolean result = pictureService.updateById(picture);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         return ResultUtils.success(true);
+    }
+
+    // 获取标签分类
+    @GetMapping("/tag_category")
+    public BaseResponse<PictureTagCategory> listPictureTagCategory() {
+        PictureTagCategory pictureTagCategory = new PictureTagCategory();
+        List<String> tagList = Arrays.asList("热门", "搞笑", "生活", "高清", "艺术", "校园", "背景", "简历", "创意");
+        List<String> categoryList = Arrays.asList("模板", "电商", "表情包", "素材", "海报");
+        pictureTagCategory.setTagList(tagList);
+        pictureTagCategory.setCategoryList(categoryList);
+        return ResultUtils.success(pictureTagCategory);
     }
 }
