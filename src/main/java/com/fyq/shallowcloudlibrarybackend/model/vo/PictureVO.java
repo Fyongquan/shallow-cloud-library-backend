@@ -1,0 +1,98 @@
+package com.fyq.shallowcloudlibrarybackend.model.vo;
+
+import cn.hutool.json.JSONUtil;
+import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
+import lombok.Data;
+import org.springframework.beans.BeanUtils;
+
+import java.io.Serializable;
+import java.util.Date;
+import java.util.List;
+
+/**
+ * PictureVO
+ *
+ * @author <a href="https://github.com/Fyongquan">FuYongquan</a>
+ * @version 1.0.0
+ */
+@Data
+public class PictureVO implements Serializable {
+    private static final long serialVersionUID = -1L;
+
+    // id
+    private Long id;
+
+    // 图片地址
+    private String url;
+
+    // 图片名称
+    private String name;
+
+    // 图片简介
+    private String introduction;
+
+    // 图片标签
+    private List<String> tags;
+
+    // 图片分类
+    private String category;
+
+    // 图片大小
+    private Long picSize;
+
+    // 图片宽度
+    private Integer picWidth;
+
+    // 图片高度
+    private Integer picHeight;
+
+    // 图片比例
+    private Double picScale;
+
+    // 图片格式
+    private String picFormat;
+
+    // 用户id
+    private Long userId;
+
+    // 创建时间
+    private Date createTime;
+
+    // 修改时间
+    private Date updateTime;
+
+    // 编辑时间
+    private Date editTime;
+
+    // 用户
+    private UserVO user;
+
+    /**
+     * 封装类转对象
+     */
+    public static Picture voToObj(PictureVO vo) {
+        if (vo == null) {
+            return null;
+        }
+        Picture obj = new Picture();
+        BeanUtils.copyProperties(vo, obj);
+        // 类型转换
+        obj.setTags(JSONUtil.toJsonStr(vo.getTags()));
+        return obj;
+    }
+
+    /**
+     * 对象转封装类
+     *
+     */
+    public static PictureVO objToVo(Picture obj) {
+        if (obj == null) {
+            return null;
+        }
+        PictureVO vo = new PictureVO();
+        BeanUtils.copyProperties(obj, vo);
+        // 类型转换
+        vo.setTags(JSONUtil.toList(obj.getTags(), String.class));
+        return vo;
+    }
+}

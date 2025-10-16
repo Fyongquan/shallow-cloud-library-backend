@@ -2,6 +2,7 @@ package com.fyq.shallowcloudlibrarybackend.model.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
 
+import java.io.Serializable;
 import java.util.Date;
 import lombok.Data;
 
@@ -11,11 +12,15 @@ import lombok.Data;
  */
 @TableName(value ="picture")
 @Data
-public class Picture {
+public class Picture implements Serializable {
+
+    @TableField(exist = false)
+    private static final long serialVersionUID = 1L;
+
     /**
      * id(雪花算法)
      */
-    @TableId(type = IdType.AUTO)
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
     /**
@@ -39,7 +44,7 @@ public class Picture {
     private String category;
 
     /**
-     * 标签（JSON 数组）
+     * 标签（本质是字符串数组，记得转化）
      */
     private String tags;
 

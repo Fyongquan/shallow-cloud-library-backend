@@ -47,9 +47,15 @@ public interface UserService extends IService<User> {
      * 用户注销
      *
      * @param request
-     * @return
      */
     boolean userLogout(HttpServletRequest request);
+
+    /**
+     * 是否为管理员
+     *
+     * @param user 用户
+     */
+    boolean isAdmin(User user);
 
     // 获取登录用户信息
     LoginUserVO getLoginUserVO(User user);

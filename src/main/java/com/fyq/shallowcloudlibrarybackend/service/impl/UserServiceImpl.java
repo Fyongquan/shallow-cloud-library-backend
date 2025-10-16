@@ -36,11 +36,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
 
     /**
      * 用户注册
-     *
      * @param userAccount   用户账户
      * @param userPassword  用户密码
      * @param checkPassword 校验密码
-     *
      * @return 新用户id
      */
     @Override
@@ -82,10 +80,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
 
     /**
      * 用户登录
-     *
      * @param userAccount  用户账户
      * @param userPassword 用户密码
-     *
      * @return 脱敏后的用户信息
      */
     @Override
@@ -115,10 +111,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         return this.getLoginUserVO(user);
     }
 
+
     /**
      * 获取当前登录用户
-     *
-     * @param request
+     * @param request 用户请求
      */
     @Override
     public User getLoginUser(HttpServletRequest request) {
@@ -138,8 +134,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     /**
      * 用户注销
      * 从session中移除用户
-     *
-     * @param request
+     * @param request 用户请求
      */
     @Override
     public boolean userLogout(HttpServletRequest request) {
@@ -153,7 +148,25 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         return true;
     }
 
-    // 获取脱敏的已登录用户信息
+    /**
+     * @param user: 
+     * @return boolean
+     * @author FuYongquan
+     * @description
+     * @date 2025/10/12 22:55
+     */
+    @Override
+    public boolean isAdmin(User user) {
+        return user != null && UserRoleEnum.ADMIN.getValue().equals(user.getUserRole());
+    }
+
+    /**
+     * @param user:
+     * @return LoginUserVO
+     * @author FuYongquan
+     * @description 获取脱敏的用户信息
+     * @date 2025/10/12 22:59
+     */
     @Override
     public LoginUserVO getLoginUserVO(User user) {
         if (user == null) {
@@ -164,7 +177,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         return loginUserVO;
     }
 
-    // 密码加密
+    /**
+     * 密码加密
+     * @param userPassword 用户密码
+     * @return 加密后的密码
+     */
     @Override
     public String getEncryptPassword(String userPassword) {
         // md5加密
@@ -172,10 +189,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         return DigestUtils.md5DigestAsHex((SALT + userPassword).getBytes());
     }
 
-    // 获取脱敏的单个用户信息
+    /**
+     * 获取脱敏的用户信息
+     * @param user 用户
+     * @return 脱敏的用户信息
+     */
     @Override
     public UserVO getUserVO(User user) {
-        if (user == null){
+        if (user == null) {
             return null;
         }
         UserVO userVO = new UserVO();
@@ -183,21 +204,29 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         return userVO;
     }
 
-    // 获取脱敏的列表用户信息
+    /**
+     * 获取脱敏的用户信息列表
+     * @param userList 用户列表
+     * @return 脱敏的用户信息列表
+     */
     @Override
     public List<UserVO> getUserVOList(List<User> userList) {
-        if(CollUtil.isEmpty(userList)){
+        if (CollUtil.isEmpty(userList)) {
             return new ArrayList<>();
         }
         return userList.stream().map(this::getUserVO)
                 .collect(Collectors.toList());
     }
 
-    // 将分页查询条件转换为分页查询Wrapper
+    /**
+     * 将查询条件转换为查询Wrapper
+     * @param userQueryRequest 查询条件
+     * @return 查询Wrapper
+     */
     @Override
     public QueryWrapper<User> getQueryWrapper(UserQueryRequest userQueryRequest) {
-        if(userQueryRequest == null){
-            throw new BusinessException(ErrorCode.PARAMS_ERROR,"请求参数为空");
+        if (userQueryRequest == null) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "请求参数为空");
         }
         Long id = userQueryRequest.getId();
         String userAccount = userQueryRequest.getUserAccount();
@@ -213,7 +242,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
                 .like(StrUtil.isNotBlank(userName), "userName", userName)
                 .like(StrUtil.isNotBlank(userProfile), "userProfile", userProfile)
                 .orderBy(StrUtil.isNotBlank(sortField),
-                sortOrder.equals(CommonConstant.SORT_ORDER_ASC), sortField);
+                        sortOrder.equals(CommonConstant.SORT_ORDER_ASC), sortField);
         return queryWrapper;
     }
 
