@@ -19,4 +19,6 @@ public class PictureUploadRequest implements Serializable {
      * 图片id（用于修改）
      */
     private Long id;
+
+    private Long spaceId;
 }

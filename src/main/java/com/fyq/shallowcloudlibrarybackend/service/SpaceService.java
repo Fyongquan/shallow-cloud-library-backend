@@ -1,7 +1,14 @@
 package com.fyq.shallowcloudlibrarybackend.service;
 
-import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceAddRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
+import com.fyq.shallowcloudlibrarybackend.model.entity.User;
+import com.fyq.shallowcloudlibrarybackend.model.vo.SpaceVO;
+import javax.servlet.http.HttpServletRequest;
 
 /**
 * @author 付yq
@@ -10,4 +17,17 @@ import com.baomidou.mybatisplus.extension.service.IService;
 */
 public interface SpaceService extends IService<Space> {
 
+    long addSpace(SpaceAddRequest spaceAddRequest, User loginUser);
+
+    void validSpace(Space space, boolean add);
+
+    SpaceVO getSpaceVO(Space space, HttpServletRequest request);
+
+    Page<SpaceVO> getSpaceVOPage(Page<Space> spacePage, HttpServletRequest request);
+
+    QueryWrapper<Space> getQueryWrapper(SpaceQueryRequest spaceQueryRequest);
+
+    void fillSpaceBySpaceLevel(Space space);
+
+    void checkSpaceAuth(User loginUser, Space space);
 }

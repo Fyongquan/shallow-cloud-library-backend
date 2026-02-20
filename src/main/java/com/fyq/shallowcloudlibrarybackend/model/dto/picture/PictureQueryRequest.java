@@ -51,4 +51,6 @@ public class PictureQueryRequest extends PageRequest implements Serializable {
 
     // 用户 id
     private Long userId;
+
+    private Long spaceId;
 }
