@@ -15,10 +15,12 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUpdateRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
+import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureTagCategory;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureVO;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
+import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.*;
@@ -40,15 +42,16 @@ public class PictureController {
 
     private PictureService pictureService;
     private UserService userService;
+    private SpaceService spaceService;
 
-    public PictureController(PictureService pictureService, UserService userService) {
+    public PictureController(PictureService pictureService, UserService userService, SpaceService spaceService) {
         this.pictureService = pictureService;
         this.userService = userService;
+        this.spaceService = spaceService;
     }
 
     // 上传图片
     @PostMapping("/upload")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<PictureVO> uploadPicture(@RequestPart("file") MultipartFile multipartfile, PictureUploadRequest pictureUploadRequest, HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
         PictureVO pictureVO = pictureService.uploadPicture(multipartfile, pictureUploadRequest, loginUser);
@@ -57,8 +60,8 @@ public class PictureController {
 
     // 删除图片
     @PostMapping("delete")
-    public BaseResponse<Boolean> deletePicture(@RequestPart DeleteRequest deleteRequest, HttpServletRequest request) {
-        if (deleteRequest == null || deleteRequest.getId() <= 0) {
+    public BaseResponse<Boolean> deletePicture(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
+        if (deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0) {
             return ResultUtils.error(ErrorCode.PARAMS_ERROR);
         }
         User loginUser = userService.getLoginUser(request);
@@ -67,12 +70,22 @@ public class PictureController {
         Picture oldPicture = pictureService.getById(id);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
         // 只有管理员或者图片的创建者可以删除图片
-        if (!oldPicture.getUserId().equals(loginUser.getId()) && !userService.isAdmin(loginUser)) {
-            throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
-        }
+        checkPicturePermission(loginUser, oldPicture);
         // 操作数据库
         boolean result = pictureService.removeById(id);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        Long spaceId = oldPicture.getSpaceId();
+        if (spaceId != null) {
+            Space space = spaceService.getById(spaceId);
+            if (space != null) {
+                Space updateSpace = new Space();
+                updateSpace.setId(spaceId);
+                updateSpace.setTotalCount(Math.max(0L, safeLong(space.getTotalCount()) - 1));
+                updateSpace.setTotalSize(Math.max(0L, safeLong(space.getTotalSize()) - safeLong(oldPicture.getPicSize())));
+                boolean updateSpaceResult = spaceService.updateById(updateSpace);
+                ThrowUtils.throwIf(!updateSpaceResult, ErrorCode.OPERATION_ERROR);
+            }
+        }
         return ResultUtils.success(true);
     }
 
@@ -103,7 +116,7 @@ public class PictureController {
     @GetMapping("/get")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Picture> getPictureById(Long id, HttpServletRequest request) {
-        ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(id == null || id <= 0, ErrorCode.PARAMS_ERROR);
         // 查询数据库
         Picture picture = pictureService.getById(id);
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR);
@@ -114,11 +127,18 @@ public class PictureController {
     // 根据id 获取图片（用户）
     @GetMapping("/get/vo")
     public BaseResponse<PictureVO> getPictureVOById(Long id, HttpServletRequest request) {
-        ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(id == null || id <= 0, ErrorCode.PARAMS_ERROR);
         // 查询数据库
         Picture picture = pictureService.getById(id);
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR);
         // 获取封装类（只显示用户自己的图片）
+        Long spaceId = picture.getSpaceId();
+        if (spaceId != null) {
+            User loginUser = userService.getLoginUser(request);
+            Space space = spaceService.getById(spaceId);
+            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+            spaceService.checkSpaceAuth(loginUser, space);
+        }
         PictureVO pictureVO = pictureService.getPictureVO(picture, request);
         return ResultUtils.success(pictureVO);
     }
@@ -143,6 +163,15 @@ public class PictureController {
         long size = pictureQueryRequest.getPageSize();
         // 限制爬虫
         ThrowUtils.throwIf(size > 20, ErrorCode.PARAMS_ERROR);
+        Long spaceId = pictureQueryRequest.getSpaceId();
+        if (spaceId == null) {
+            pictureQueryRequest.setNullSpaceId(true);
+        } else {
+            User loginUser = userService.getLoginUser(request);
+            Space space = spaceService.getById(spaceId);
+            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+            spaceService.checkSpaceAuth(loginUser, space);
+        }
         // 查询数据库
         Page<Picture> picturePage = pictureService.page(new Page<>(current, size),
                 pictureService.getQueryWrapper(pictureQueryRequest));
@@ -172,9 +201,7 @@ public class PictureController {
         Picture oldPicture = pictureService.getById(id);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
         // 仅本人或管理员可编辑
-        if (!oldPicture.getUserId().equals(loginUser.getId()) && !userService.isAdmin(loginUser)) {
-            throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
-        }
+        checkPicturePermission(loginUser, oldPicture);
         // 操作数据库
         boolean result = pictureService.updateById(picture);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
@@ -190,5 +217,21 @@ public class PictureController {
         pictureTagCategory.setTagList(tagList);
         pictureTagCategory.setCategoryList(categoryList);
         return ResultUtils.success(pictureTagCategory);
+    }
+    private void checkPicturePermission(User loginUser, Picture picture) {
+        Long spaceId = picture.getSpaceId();
+        if (spaceId != null) {
+            Space space = spaceService.getById(spaceId);
+            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+            spaceService.checkSpaceAuth(loginUser, space);
+            return;
+        }
+        if (!picture.getUserId().equals(loginUser.getId()) && !userService.isAdmin(loginUser)) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
+        }
+    }
+
+    private long safeLong(Long value) {
+        return value == null ? 0L : value;
     }
 }

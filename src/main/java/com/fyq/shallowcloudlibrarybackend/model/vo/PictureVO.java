@@ -6,6 +6,7 @@ import lombok.Data;
 import org.springframework.beans.BeanUtils;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
@@ -24,6 +25,8 @@ public class PictureVO implements Serializable {
 
     // 图片地址
     private String url;
+
+    private String thumbnailUrl;
 
     // 图片名称
     private String name;
@@ -52,8 +55,12 @@ public class PictureVO implements Serializable {
     // 图片格式
     private String picFormat;
 
+    private String picColor;
+
     // 用户id
     private Long userId;
+
+    private Long spaceId;
 
     // 创建时间
     private Date createTime;
@@ -66,6 +73,8 @@ public class PictureVO implements Serializable {
 
     // 用户
     private UserVO user;
+
+    private List<String> permissionList = new ArrayList<>();
 
     /**
      * 封装类转对象

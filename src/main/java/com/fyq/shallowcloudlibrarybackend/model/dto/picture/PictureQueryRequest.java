@@ -53,4 +53,6 @@ public class PictureQueryRequest extends PageRequest implements Serializable {
     private Long userId;
 
     private Long spaceId;
+
+    private Boolean nullSpaceId;
 }

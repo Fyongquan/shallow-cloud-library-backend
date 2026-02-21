@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
+import com.fyq.shallowcloudlibrarybackend.constant.SpaceUserPermissionConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.manager.FileManager;
@@ -26,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -74,9 +76,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             pictureId = pictureUploadRequest.getId();
             spaceId = pictureUploadRequest.getSpaceId();
         }
-        Picture oldPicture = null;
+        Picture oldPicture = pictureId == null ? null : this.getById(pictureId);
         // 如果是更新图片，需要验证图片是否存在
-        if (pictureId != null) {
+        if (pictureId != null && oldPicture == null) {
             boolean exists = this.query().eq("id", pictureId)
                     .exists();
             ThrowUtils.throwIf(!exists, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
@@ -86,11 +88,20 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         if (pictureId != null) {
             oldPicture = this.getById(pictureId);
             ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
-            if (!oldPicture.getUserId().equals(loginUser.getId()) && !userService.isAdmin(loginUser)) {
-                throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
+            Long oldSpaceId = oldPicture.getSpaceId();
+            if (oldSpaceId == null) {
+                if (!oldPicture.getUserId().equals(loginUser.getId()) && !userService.isAdmin(loginUser)) {
+                    throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
+                }
+            } else {
+                Space oldSpace = spaceService.getById(oldSpaceId);
+                ThrowUtils.throwIf(oldSpace == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+                spaceService.checkSpaceAuth(loginUser, oldSpace);
             }
             if (spaceId == null) {
-                spaceId = oldPicture.getSpaceId();
+                spaceId = oldSpaceId;
+            } else if (!ObjUtil.equal(spaceId, oldSpaceId)) {
+                throw new BusinessException(ErrorCode.PARAMS_ERROR, "空间 id 不一致");
             }
         }
         Space space = null;
@@ -151,7 +162,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             boolean updateSpaceResult = spaceService.updateById(updateSpace);
             ThrowUtils.throwIf(!updateSpaceResult, ErrorCode.OPERATION_ERROR, "更新空间统计失败");
         }
-        return PictureVO.objToVo(picture);
+        return getPictureVO(picture, null);
     }
 
     /**
@@ -181,6 +192,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         String searchText = pictureQueryRequest.getSearchText();
         Long userId = pictureQueryRequest.getUserId();
         Long spaceId = pictureQueryRequest.getSpaceId();
+        Boolean nullSpaceId = pictureQueryRequest.getNullSpaceId();
         String sortField = pictureQueryRequest.getSortField();
         String sortOrder = pictureQueryRequest.getSortOrder();
         // 从多字段中搜索
@@ -195,6 +207,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         queryWrapper.eq(ObjUtil.isNotEmpty(id), "id", id)
                 .eq(ObjUtil.isNotEmpty(userId), "userId", userId)
                 .eq(ObjUtil.isNotEmpty(spaceId), "spaceId", spaceId)
+                .isNull(Boolean.TRUE.equals(nullSpaceId), "spaceId")
                 .like(ObjUtil.isNotEmpty(name), "name", name)
                 .like(StrUtil.isNotBlank(introduction), "introduction", introduction)
                 .like(StrUtil.isNotBlank(picFormat), "picFormat", picFormat)
@@ -210,7 +223,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             }
         }
         // 排序
-        queryWrapper.orderBy(StrUtil.isNotBlank(sortField), sortOrder.equals("ascend"), sortField);
+        queryWrapper.orderBy(StrUtil.isNotBlank(sortField), "ascend".equals(sortOrder), sortField);
         return queryWrapper;
     }
 
@@ -233,6 +246,33 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             UserVO userVO = userService.getUserVO(user);
             pictureVO.setUser(userVO);
         }
+        List<String> permissionList = new ArrayList<>();
+        permissionList.add(SpaceUserPermissionConstant.PICTURE_VIEW);
+        if (request != null) {
+            try {
+                User loginUser = userService.getLoginUser(request);
+                if (loginUser != null) {
+                    Long spaceId = picture.getSpaceId();
+                    if (spaceId == null) {
+                        if (userService.isAdmin(loginUser) || loginUser.getId().equals(picture.getUserId())) {
+                            permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
+                            permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
+                        }
+                    } else {
+                        Space space = spaceService.getById(spaceId);
+                        if (space != null
+                                && (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId()))) {
+                            permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
+                            permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
+                            permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
+                        }
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // 未登录时仅返回基础查看权限
+            }
+        }
+        pictureVO.setPermissionList(permissionList);
         return pictureVO;
     }
 
