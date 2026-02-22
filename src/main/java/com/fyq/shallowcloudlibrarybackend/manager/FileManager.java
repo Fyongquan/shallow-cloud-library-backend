@@ -15,6 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
@@ -74,6 +76,7 @@ public class FileManager {
             uploadPictureResult.setPicScale(picScale);
             uploadPictureResult.setPicFormat(imageInfo.getFormat());
             uploadPictureResult.setPicSize(FileUtil.size(file));
+            uploadPictureResult.setPicColor(getAverageColor(file));
             uploadPictureResult.setUrl(cosClientConfig.getHost() + "/" +uploadPath);
             return uploadPictureResult;
         } catch (IOException e) {
@@ -116,6 +119,37 @@ public class FileManager {
         boolean delete = file.delete();
         if(!delete){
             log.error("删除临时文件失败, 文件地址:" + file.getAbsolutePath());
+        }
+    }
+
+    private String getAverageColor(File file) {
+        try {
+            BufferedImage image = ImageIO.read(file);
+            if (image == null) {
+                return null;
+            }
+            long red = 0L;
+            long green = 0L;
+            long blue = 0L;
+            long count = 0L;
+            int stepX = Math.max(1, image.getWidth() / 100);
+            int stepY = Math.max(1, image.getHeight() / 100);
+            for (int x = 0; x < image.getWidth(); x += stepX) {
+                for (int y = 0; y < image.getHeight(); y += stepY) {
+                    int rgb = image.getRGB(x, y);
+                    red += (rgb >> 16) & 0xFF;
+                    green += (rgb >> 8) & 0xFF;
+                    blue += rgb & 0xFF;
+                    count++;
+                }
+            }
+            if (count == 0) {
+                return null;
+            }
+            return String.format("#%02X%02X%02X", red / count, green / count, blue / count);
+        } catch (IOException e) {
+            log.warn("提取图片主色失败, file={}", file.getAbsolutePath(), e);
+            return null;
         }
     }
 }
