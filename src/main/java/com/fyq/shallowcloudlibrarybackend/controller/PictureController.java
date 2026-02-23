@@ -2,6 +2,8 @@ package com.fyq.shallowcloudlibrarybackend.controller;
 
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fyq.shallowcloudlibrarybackend.api.imagesearch.ImageSearchApiFacade;
+import com.fyq.shallowcloudlibrarybackend.api.imagesearch.model.ImageSearchResult;
 import com.fyq.shallowcloudlibrarybackend.annotation.AuthCheck;
 import com.fyq.shallowcloudlibrarybackend.common.BaseResponse;
 import com.fyq.shallowcloudlibrarybackend.common.DeleteRequest;
@@ -13,6 +15,7 @@ import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.SearchPictureByPictureRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUpdateRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.SearchPictureByColorRequest;
@@ -231,6 +234,25 @@ public class PictureController {
         User loginUser = userService.getLoginUser(request);
         pictureService.editPictureByBatch(pictureEditByBatchRequest, loginUser);
         return ResultUtils.success(true);
+    }
+
+    @PostMapping("/search/picture")
+    public BaseResponse<List<ImageSearchResult>> searchPictureByPicture(@RequestBody SearchPictureByPictureRequest searchPictureByPictureRequest,
+                                                                        HttpServletRequest request) {
+        ThrowUtils.throwIf(searchPictureByPictureRequest == null, ErrorCode.PARAMS_ERROR);
+        Long pictureId = searchPictureByPictureRequest.getPictureId();
+        ThrowUtils.throwIf(pictureId == null || pictureId <= 0, ErrorCode.PARAMS_ERROR);
+        Picture picture = pictureService.getById(pictureId);
+        ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR);
+        Long spaceId = picture.getSpaceId();
+        if (spaceId != null) {
+            User loginUser = userService.getLoginUser(request);
+            Space space = spaceService.getById(spaceId);
+            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+            spaceService.checkSpaceAuth(loginUser, space);
+        }
+        List<ImageSearchResult> resultList = ImageSearchApiFacade.searchImage(picture.getUrl());
+        return ResultUtils.success(resultList);
     }
 
     @GetMapping("/tag_category")
