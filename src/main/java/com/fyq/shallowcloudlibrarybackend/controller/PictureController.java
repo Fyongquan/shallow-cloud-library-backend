@@ -15,6 +15,7 @@ import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.SearchPictureByPictureRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUpdateRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
@@ -61,6 +62,16 @@ public class PictureController {
         User loginUser = userService.getLoginUser(request);
         PictureVO pictureVO = pictureService.uploadPicture(multipartfile, pictureUploadRequest, loginUser);
         return ResultUtils.success(pictureVO);
+    }
+
+    @PostMapping("/upload/batch")
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    public BaseResponse<Integer> uploadPictureByBatch(@RequestBody PictureUploadByBatchRequest pictureUploadByBatchRequest,
+                                                      HttpServletRequest request) {
+        ThrowUtils.throwIf(pictureUploadByBatchRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        Integer uploadCount = pictureService.uploadPictureByBatch(pictureUploadByBatchRequest, loginUser);
+        return ResultUtils.success(uploadCount);
     }
 
     // 删除图片

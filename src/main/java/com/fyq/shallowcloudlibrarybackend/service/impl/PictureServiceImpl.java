@@ -1,8 +1,11 @@
 package com.fyq.shallowcloudlibrarybackend.service.impl;
 
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.core.util.URLUtil;
+import cn.hutool.http.HttpUtil;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -16,6 +19,7 @@ import com.fyq.shallowcloudlibrarybackend.mapper.PictureMapper;
 import com.fyq.shallowcloudlibrarybackend.model.dto.file.UploadPictureResult;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
@@ -25,7 +29,12 @@ import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
+import com.fyq.shallowcloudlibrarybackend.utils.ByteArrayMultipartFile;
 import com.fyq.shallowcloudlibrarybackend.utils.ColorSimilarUtils;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -134,8 +143,12 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         UploadPictureResult uploadPictureResult = fileManager.uploadPicture(multipartfile, uploadPathPrefix);
         // 构造要入库的图片信息
         Picture picture = new Picture();
+        String pictureName = uploadPictureResult.getPicName();
+        if (pictureUploadRequest != null && StrUtil.isNotBlank(pictureUploadRequest.getPicName())) {
+            pictureName = pictureUploadRequest.getPicName();
+        }
         picture.setUrl(uploadPictureResult.getUrl());
-        picture.setName(uploadPictureResult.getPicName());
+        picture.setName(pictureName);
         picture.setPicSize(uploadPictureResult.getPicSize());
         picture.setPicWidth(uploadPictureResult.getPicWidth());
         picture.setPicHeight(uploadPictureResult.getPicHeight());
@@ -169,6 +182,58 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             ThrowUtils.throwIf(!updateSpaceResult, ErrorCode.OPERATION_ERROR, "更新空间统计失败");
         }
         return getPictureVO(picture, null);
+    }
+
+    @Override
+    public Integer uploadPictureByBatch(PictureUploadByBatchRequest pictureUploadByBatchRequest, User loginUser) {
+        ThrowUtils.throwIf(pictureUploadByBatchRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
+        String searchText = pictureUploadByBatchRequest.getSearchText();
+        Integer count = pictureUploadByBatchRequest.getCount();
+        ThrowUtils.throwIf(StrUtil.isBlank(searchText), ErrorCode.PARAMS_ERROR, "搜索关键词不能为空");
+        if (count == null) {
+            count = 10;
+        }
+        ThrowUtils.throwIf(count <= 0 || count > 30, ErrorCode.PARAMS_ERROR, "抓取数量超出限制");
+        String namePrefix = pictureUploadByBatchRequest.getNamePrefix();
+        if (StrUtil.isBlank(namePrefix)) {
+            namePrefix = searchText;
+        }
+        String fetchUrl = String.format("https://cn.bing.com/images/async?q=%s&mmasync=1",
+                URLUtil.encodeQuery(searchText, java.nio.charset.StandardCharsets.UTF_8));
+        Document document;
+        try {
+            document = Jsoup.connect(fetchUrl).timeout(5000).get();
+        } catch (Exception e) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "获取批量图片失败");
+        }
+        Element imageContainer = document.getElementsByClass("dgControl").first();
+        ThrowUtils.throwIf(ObjUtil.isEmpty(imageContainer), ErrorCode.OPERATION_ERROR, "获取批量图片失败");
+        Elements imageElementList = imageContainer.select("img.mimg");
+        int uploadCount = 0;
+        for (Element imageElement : imageElementList) {
+            if (uploadCount >= count) {
+                break;
+            }
+            String fileUrl = imageElement.attr("src");
+            if (StrUtil.isBlank(fileUrl) || !fileUrl.startsWith("http")) {
+                continue;
+            }
+            int queryIndex = fileUrl.indexOf("?");
+            if (queryIndex > -1) {
+                fileUrl = fileUrl.substring(0, queryIndex);
+            }
+            try {
+                MultipartFile multipartFile = buildMultipartFileByUrl(fileUrl, uploadCount + 1);
+                PictureUploadRequest pictureUploadRequest = new PictureUploadRequest();
+                pictureUploadRequest.setPicName(namePrefix + (uploadCount + 1));
+                this.uploadPicture(multipartFile, pictureUploadRequest, loginUser);
+                uploadCount++;
+            } catch (Exception ignored) {
+                // 单张抓取失败时跳过，继续处理后续图片
+            }
+        }
+        return uploadCount;
     }
 
     /**
@@ -393,6 +458,20 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         boolean result = this.updateBatchById(pictureList);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "批量编辑失败");
+    }
+
+    private MultipartFile buildMultipartFileByUrl(String fileUrl, int index) {
+        byte[] bytes = HttpUtil.downloadBytes(fileUrl);
+        ThrowUtils.throwIf(bytes == null || bytes.length == 0, ErrorCode.OPERATION_ERROR, "下载图片失败");
+        String path = URLUtil.url(fileUrl).getPath();
+        String filename = FileUtil.getName(path);
+        if (StrUtil.isBlank(filename)) {
+            filename = "batch_" + index + ".jpg";
+        }
+        if (StrUtil.isBlank(FileUtil.getSuffix(filename))) {
+            filename = filename + ".jpg";
+        }
+        return new ByteArrayMultipartFile(filename, filename, null, bytes);
     }
 
     @Override
