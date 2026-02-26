@@ -1,9 +1,34 @@
 package com.fyq.shallowcloudlibrarybackend.service.impl;
 
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.fyq.shallowcloudlibrarybackend.model.entity.SpaceUser;
-import com.fyq.shallowcloudlibrarybackend.service.SpaceUserService;
+import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.util.ObjUtil;
+import cn.hutool.core.util.ObjectUtil;
 import com.fyq.shallowcloudlibrarybackend.mapper.SpaceUserMapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
+import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
+import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
+import com.fyq.shallowcloudlibrarybackend.model.dto.spaceuser.SpaceUserAddRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.spaceuser.SpaceUserQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
+import com.fyq.shallowcloudlibrarybackend.model.entity.SpaceUser;
+import com.fyq.shallowcloudlibrarybackend.model.entity.User;
+import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceRoleEnum;
+import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceTypeEnum;
+import com.fyq.shallowcloudlibrarybackend.model.vo.SpaceUserVO;
+import com.fyq.shallowcloudlibrarybackend.model.vo.SpaceVO;
+import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
+import com.fyq.shallowcloudlibrarybackend.service.SpaceUserService;
+import com.fyq.shallowcloudlibrarybackend.service.UserService;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import javax.servlet.http.HttpServletRequest;
+import org.springframework.beans.BeanUtils;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 /**
@@ -13,8 +38,117 @@ import org.springframework.stereotype.Service;
 */
 @Service
 public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser>
-    implements SpaceUserService{
+    implements SpaceUserService {
 
+    private final UserService userService;
+
+    private final SpaceService spaceService;
+
+    public SpaceUserServiceImpl(UserService userService, @Lazy SpaceService spaceService) {
+        this.userService = userService;
+        this.spaceService = spaceService;
+    }
+
+    @Override
+    public long addSpaceUser(SpaceUserAddRequest spaceUserAddRequest) {
+        ThrowUtils.throwIf(spaceUserAddRequest == null, ErrorCode.PARAMS_ERROR);
+        SpaceUser spaceUser = new SpaceUser();
+        BeanUtils.copyProperties(spaceUserAddRequest, spaceUser);
+        if (spaceUser.getSpaceRole() == null) {
+            spaceUser.setSpaceRole(SpaceRoleEnum.VIEWER.getValue());
+        }
+        validSpaceUser(spaceUser, true);
+        boolean result = this.save(spaceUser);
+        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        return spaceUser.getId();
+    }
+
+    @Override
+    public void validSpaceUser(SpaceUser spaceUser, boolean add) {
+        ThrowUtils.throwIf(spaceUser == null, ErrorCode.PARAMS_ERROR);
+        Long spaceId = spaceUser.getSpaceId();
+        Long userId = spaceUser.getUserId();
+        if (add) {
+            ThrowUtils.throwIf(ObjectUtil.hasEmpty(spaceId, userId), ErrorCode.PARAMS_ERROR);
+            User user = userService.getById(userId);
+            ThrowUtils.throwIf(user == null, ErrorCode.NOT_FOUND_ERROR, "用户不存在");
+            Space space = spaceService.getById(spaceId);
+            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+            ThrowUtils.throwIf(!SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType()),
+                    ErrorCode.OPERATION_ERROR, "仅团队空间支持成员管理");
+            boolean exists = this.lambdaQuery()
+                    .eq(SpaceUser::getSpaceId, spaceId)
+                    .eq(SpaceUser::getUserId, userId)
+                    .exists();
+            ThrowUtils.throwIf(exists, ErrorCode.OPERATION_ERROR, "该用户已加入当前空间");
+        }
+        String spaceRole = spaceUser.getSpaceRole();
+        if (spaceRole != null && SpaceRoleEnum.getEnumByValue(spaceRole) == null) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "空间角色不存在");
+        }
+    }
+
+    @Override
+    public SpaceUserVO getSpaceUserVO(SpaceUser spaceUser, HttpServletRequest request) {
+        SpaceUserVO spaceUserVO = SpaceUserVO.objToVo(spaceUser);
+        Long userId = spaceUser.getUserId();
+        if (userId != null && userId > 0) {
+            User user = userService.getById(userId);
+            spaceUserVO.setUser(userService.getUserVO(user));
+        }
+        Long spaceId = spaceUser.getSpaceId();
+        if (spaceId != null && spaceId > 0) {
+            Space space = spaceService.getById(spaceId);
+            if (space != null) {
+                spaceUserVO.setSpace(spaceService.getSpaceVO(space, request));
+            }
+        }
+        return spaceUserVO;
+    }
+
+    @Override
+    public List<SpaceUserVO> getSpaceUserVOList(List<SpaceUser> spaceUserList) {
+        if (CollUtil.isEmpty(spaceUserList)) {
+            return Collections.emptyList();
+        }
+        List<SpaceUserVO> spaceUserVOList = spaceUserList.stream()
+                .map(SpaceUserVO::objToVo)
+                .collect(Collectors.toList());
+        Set<Long> userIdSet = spaceUserList.stream().map(SpaceUser::getUserId).collect(Collectors.toSet());
+        Set<Long> spaceIdSet = spaceUserList.stream().map(SpaceUser::getSpaceId).collect(Collectors.toSet());
+        Map<Long, List<User>> userIdUserMap = userService.listByIds(userIdSet).stream()
+                .collect(Collectors.groupingBy(User::getId));
+        Map<Long, List<Space>> spaceIdSpaceMap = spaceService.listByIds(spaceIdSet).stream()
+                .collect(Collectors.groupingBy(Space::getId));
+        spaceUserVOList.forEach(spaceUserVO -> {
+            Long userId = spaceUserVO.getUserId();
+            Long spaceId = spaceUserVO.getSpaceId();
+            User user = null;
+            if (userId != null && userIdUserMap.containsKey(userId)) {
+                user = userIdUserMap.get(userId).get(0);
+            }
+            spaceUserVO.setUser(userService.getUserVO(user));
+            Space space = null;
+            if (spaceId != null && spaceIdSpaceMap.containsKey(spaceId)) {
+                space = spaceIdSpaceMap.get(spaceId).get(0);
+            }
+            spaceUserVO.setSpace(SpaceVO.objToVo(space));
+        });
+        return spaceUserVOList;
+    }
+
+    @Override
+    public QueryWrapper<SpaceUser> getQueryWrapper(SpaceUserQueryRequest spaceUserQueryRequest) {
+        QueryWrapper<SpaceUser> queryWrapper = new QueryWrapper<>();
+        if (spaceUserQueryRequest == null) {
+            return queryWrapper;
+        }
+        queryWrapper.eq(ObjUtil.isNotEmpty(spaceUserQueryRequest.getId()), "id", spaceUserQueryRequest.getId())
+                .eq(ObjUtil.isNotEmpty(spaceUserQueryRequest.getSpaceId()), "spaceId", spaceUserQueryRequest.getSpaceId())
+                .eq(ObjUtil.isNotEmpty(spaceUserQueryRequest.getUserId()), "userId", spaceUserQueryRequest.getUserId())
+                .eq(ObjUtil.isNotEmpty(spaceUserQueryRequest.getSpaceRole()), "spaceRole", spaceUserQueryRequest.getSpaceRole());
+        return queryWrapper;
+    }
 }
 
 

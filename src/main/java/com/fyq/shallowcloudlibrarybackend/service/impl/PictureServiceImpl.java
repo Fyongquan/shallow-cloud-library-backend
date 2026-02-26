@@ -23,11 +23,15 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatch
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
+import com.fyq.shallowcloudlibrarybackend.model.entity.SpaceUser;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
+import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceRoleEnum;
+import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceTypeEnum;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
+import com.fyq.shallowcloudlibrarybackend.service.SpaceUserService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import com.fyq.shallowcloudlibrarybackend.utils.ByteArrayMultipartFile;
 import com.fyq.shallowcloudlibrarybackend.utils.ColorSimilarUtils;
@@ -63,11 +67,14 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     private final FileManager fileManager;
     private final UserService userService;
     private final SpaceService spaceService;
+    private final SpaceUserService spaceUserService;
 
-    public PictureServiceImpl(FileManager fileManager, UserService userService, SpaceService spaceService) {
+    public PictureServiceImpl(FileManager fileManager, UserService userService, SpaceService spaceService,
+                              SpaceUserService spaceUserService) {
         this.fileManager = fileManager;
         this.userService = userService;
         this.spaceService = spaceService;
+        this.spaceUserService = spaceUserService;
     }
 
 
@@ -335,11 +342,28 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                         }
                     } else {
                         Space space = spaceService.getById(spaceId);
-                        if (space != null
-                                && (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId()))) {
-                            permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
-                            permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
-                            permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
+                        if (space != null) {
+                            if (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
+                                permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
+                                permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
+                                permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
+                            } else if (SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
+                                SpaceUser spaceUser = spaceUserService.lambdaQuery()
+                                        .eq(SpaceUser::getSpaceId, space.getId())
+                                        .eq(SpaceUser::getUserId, loginUser.getId())
+                                        .one();
+                                if (spaceUser != null) {
+                                    String spaceRole = spaceUser.getSpaceRole();
+                                    if (SpaceRoleEnum.ADMIN.getValue().equals(spaceRole)) {
+                                        permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
+                                        permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
+                                        permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
+                                    } else if (SpaceRoleEnum.EDITOR.getValue().equals(spaceRole)) {
+                                        permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
+                                        permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
+                                    }
+                                }
+                            }
                         }
                     }
                 }

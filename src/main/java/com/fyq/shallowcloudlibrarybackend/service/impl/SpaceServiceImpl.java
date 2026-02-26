@@ -15,12 +15,15 @@ import com.fyq.shallowcloudlibrarybackend.mapper.SpaceMapper;
 import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceAddRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
+import com.fyq.shallowcloudlibrarybackend.model.entity.SpaceUser;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceLevelEnum;
+import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceRoleEnum;
 import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceTypeEnum;
 import com.fyq.shallowcloudlibrarybackend.model.vo.SpaceVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
+import com.fyq.shallowcloudlibrarybackend.service.SpaceUserService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +32,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import javax.servlet.http.HttpServletRequest;
 import org.springframework.beans.BeanUtils;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 /**
@@ -42,8 +46,11 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
 
     private final UserService userService;
 
-    public SpaceServiceImpl(UserService userService) {
+    private final SpaceUserService spaceUserService;
+
+    public SpaceServiceImpl(UserService userService, @Lazy SpaceUserService spaceUserService) {
         this.userService = userService;
+        this.spaceUserService = spaceUserService;
     }
 
     @Override
@@ -69,8 +76,6 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
         if (!userService.isAdmin(loginUser)) {
             ThrowUtils.throwIf(!SpaceLevelEnum.COMMON.getValue().equals(space.getSpaceLevel()),
                     ErrorCode.NO_AUTH_ERROR, "普通用户只能创建普通版空间");
-            ThrowUtils.throwIf(!SpaceTypeEnum.PRIVATE.getValue().equals(space.getSpaceType()),
-                    ErrorCode.NO_AUTH_ERROR, "普通用户只能创建私有空间");
         }
         boolean exists = this.lambdaQuery()
                 .eq(Space::getUserId, loginUser.getId())
@@ -79,6 +84,14 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
         ThrowUtils.throwIf(exists, ErrorCode.OPERATION_ERROR, "每个用户每种空间类型只能创建一个空间");
         boolean result = this.save(space);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "创建空间失败");
+        if (SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
+            SpaceUser spaceUser = new SpaceUser();
+            spaceUser.setSpaceId(space.getId());
+            spaceUser.setUserId(loginUser.getId());
+            spaceUser.setSpaceRole(SpaceRoleEnum.ADMIN.getValue());
+            boolean saveResult = spaceUserService.save(spaceUser);
+            ThrowUtils.throwIf(!saveResult, ErrorCode.OPERATION_ERROR, "创建团队成员记录失败");
+        }
         return space.getId();
     }
 
@@ -123,11 +136,30 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
         permissionList.add(SpaceUserPermissionConstant.PICTURE_VIEW);
         try {
             User loginUser = userService.getLoginUser(request);
-            if (loginUser != null
-                    && (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId()))) {
-                permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
-                permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
-                permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
+            if (loginUser != null) {
+                if (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
+                    permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
+                    permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
+                    permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
+                    permissionList.add(SpaceUserPermissionConstant.SPACE_USER_MANAGE);
+                } else if (SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
+                    SpaceUser spaceUser = spaceUserService.lambdaQuery()
+                            .eq(SpaceUser::getSpaceId, space.getId())
+                            .eq(SpaceUser::getUserId, loginUser.getId())
+                            .one();
+                    if (spaceUser != null) {
+                        String spaceRole = spaceUser.getSpaceRole();
+                        if (SpaceRoleEnum.ADMIN.getValue().equals(spaceRole)) {
+                            permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
+                            permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
+                            permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
+                            permissionList.add(SpaceUserPermissionConstant.SPACE_USER_MANAGE);
+                        } else if (SpaceRoleEnum.EDITOR.getValue().equals(spaceRole)) {
+                            permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
+                            permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
+                        }
+                    }
+                }
             }
         } catch (RuntimeException ignored) {
             // 未登录时仅返回基础查看权限
@@ -205,8 +237,35 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
     public void checkSpaceAuth(User loginUser, Space space) {
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR);
-        if (!loginUser.getId().equals(space.getUserId()) && !userService.isAdmin(loginUser)) {
-            throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
+        if (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
+            return;
         }
+        if (SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
+            boolean exists = spaceUserService.lambdaQuery()
+                    .eq(SpaceUser::getSpaceId, space.getId())
+                    .eq(SpaceUser::getUserId, loginUser.getId())
+                    .exists();
+            if (exists) {
+                return;
+            }
+        }
+        throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
+    }
+
+    @Override
+    public boolean canManageSpaceUser(User loginUser, Space space) {
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
+        ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR);
+        if (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
+            return true;
+        }
+        if (!SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
+            return false;
+        }
+        SpaceUser spaceUser = spaceUserService.lambdaQuery()
+                .eq(SpaceUser::getSpaceId, space.getId())
+                .eq(SpaceUser::getUserId, loginUser.getId())
+                .one();
+        return spaceUser != null && SpaceRoleEnum.ADMIN.getValue().equals(spaceUser.getSpaceRole());
     }
 }
