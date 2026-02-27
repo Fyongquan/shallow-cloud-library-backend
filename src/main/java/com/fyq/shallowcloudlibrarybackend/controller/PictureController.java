@@ -86,7 +86,8 @@ public class PictureController {
         Picture oldPicture = pictureService.getById(id);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
         // 只有管理员或者图片的创建者可以删除图片
-        checkPicturePermission(loginUser, oldPicture);
+        checkPicturePermission(loginUser, oldPicture,
+                com.fyq.shallowcloudlibrarybackend.constant.SpaceUserPermissionConstant.PICTURE_DELETE);
         // 操作数据库
         boolean result = pictureService.removeById(id);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
@@ -217,7 +218,8 @@ public class PictureController {
         Picture oldPicture = pictureService.getById(id);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
         // 仅本人或管理员可编辑
-        checkPicturePermission(loginUser, oldPicture);
+        checkPicturePermission(loginUser, oldPicture,
+                com.fyq.shallowcloudlibrarybackend.constant.SpaceUserPermissionConstant.PICTURE_EDIT);
         // 操作数据库
         boolean result = pictureService.updateById(picture);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
@@ -275,12 +277,12 @@ public class PictureController {
         pictureTagCategory.setCategoryList(categoryList);
         return ResultUtils.success(pictureTagCategory);
     }
-    private void checkPicturePermission(User loginUser, Picture picture) {
+    private void checkPicturePermission(User loginUser, Picture picture, String needPermission) {
         Long spaceId = picture.getSpaceId();
         if (spaceId != null) {
             Space space = spaceService.getById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-            spaceService.checkSpaceAuth(loginUser, space);
+            ThrowUtils.throwIf(!spaceService.hasPermission(loginUser, space, needPermission), ErrorCode.NO_AUTH_ERROR);
             return;
         }
         if (!picture.getUserId().equals(loginUser.getId()) && !userService.isAdmin(loginUser)) {

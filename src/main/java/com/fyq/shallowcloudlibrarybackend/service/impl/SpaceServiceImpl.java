@@ -268,4 +268,32 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
                 .one();
         return spaceUser != null && SpaceRoleEnum.ADMIN.getValue().equals(spaceUser.getSpaceRole());
     }
+
+    @Override
+    public boolean hasPermission(User loginUser, Space space, String permission) {
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
+        ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR);
+        if (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
+            return true;
+        }
+        if (!SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
+            return false;
+        }
+        SpaceUser spaceUser = spaceUserService.lambdaQuery()
+                .eq(SpaceUser::getSpaceId, space.getId())
+                .eq(SpaceUser::getUserId, loginUser.getId())
+                .one();
+        if (spaceUser == null) {
+            return false;
+        }
+        String spaceRole = spaceUser.getSpaceRole();
+        if (SpaceRoleEnum.ADMIN.getValue().equals(spaceRole)) {
+            return true;
+        }
+        if (SpaceRoleEnum.EDITOR.getValue().equals(spaceRole)) {
+            return !SpaceUserPermissionConstant.SPACE_USER_MANAGE.equals(permission)
+                    && !SpaceUserPermissionConstant.PICTURE_DELETE.equals(permission);
+        }
+        return SpaceUserPermissionConstant.PICTURE_VIEW.equals(permission);
+    }
 }

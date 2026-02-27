@@ -117,7 +117,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             } else {
                 Space oldSpace = spaceService.getById(oldSpaceId);
                 ThrowUtils.throwIf(oldSpace == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-                spaceService.checkSpaceAuth(loginUser, oldSpace);
+                ThrowUtils.throwIf(!spaceService.hasPermission(loginUser, oldSpace,
+                        SpaceUserPermissionConstant.PICTURE_EDIT), ErrorCode.NO_AUTH_ERROR);
             }
             if (spaceId == null) {
                 spaceId = oldSpaceId;
@@ -129,7 +130,11 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         if (spaceId != null) {
             space = spaceService.getById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-            spaceService.checkSpaceAuth(loginUser, space);
+            String needPermission = pictureId == null
+                    ? SpaceUserPermissionConstant.PICTURE_UPLOAD
+                    : SpaceUserPermissionConstant.PICTURE_EDIT;
+            ThrowUtils.throwIf(!spaceService.hasPermission(loginUser, space, needPermission),
+                    ErrorCode.NO_AUTH_ERROR);
             long currentTotalSize = Optional.ofNullable(space.getTotalSize()).orElse(0L);
             long currentTotalCount = Optional.ofNullable(space.getTotalCount()).orElse(0L);
             long oldPictureSize = oldPicture != null && spaceId.equals(oldPicture.getSpaceId())
@@ -424,7 +429,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
         Space space = spaceService.getById(spaceId);
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-        spaceService.checkSpaceAuth(loginUser, space);
+        ThrowUtils.throwIf(!spaceService.hasPermission(loginUser, space, SpaceUserPermissionConstant.PICTURE_EDIT),
+                ErrorCode.NO_AUTH_ERROR);
         List<Picture> pictureList = this.lambdaQuery()
                 .eq(Picture::getSpaceId, spaceId)
                 .isNotNull(Picture::getPicColor)

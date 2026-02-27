@@ -32,4 +32,6 @@ public interface SpaceService extends IService<Space> {
     void checkSpaceAuth(User loginUser, Space space);
 
     boolean canManageSpaceUser(User loginUser, Space space);
+
+    boolean hasPermission(User loginUser, Space space, String permission);
 }
