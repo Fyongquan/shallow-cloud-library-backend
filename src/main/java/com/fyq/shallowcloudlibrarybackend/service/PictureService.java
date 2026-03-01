@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureReviewRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
@@ -91,5 +92,9 @@ public interface PictureService extends IService<Picture> {
      * @description 验证图片
      * @date 2025/10/12 23:04
      */
+    void doPictureReview(PictureReviewRequest pictureReviewRequest, User loginUser);
+
+    void fillReviewParams(Picture picture, User loginUser);
+
     void validPicture(Picture picture);
 }

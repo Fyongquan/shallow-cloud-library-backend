@@ -15,6 +15,7 @@ import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureReviewRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.SearchPictureByPictureRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUpdateRequest;
@@ -23,6 +24,7 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.picture.SearchPictureByColor
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
+import com.fyq.shallowcloudlibrarybackend.model.enums.PictureReviewStatusEnum;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureTagCategory;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureVO;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
@@ -155,6 +157,8 @@ public class PictureController {
             Space space = spaceService.getById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
             spaceService.checkSpaceAuth(loginUser, space);
+        } else {
+            checkPublicPictureVisible(picture, request);
         }
         PictureVO pictureVO = pictureService.getPictureVO(picture, request);
         return ResultUtils.success(pictureVO);
@@ -183,6 +187,7 @@ public class PictureController {
         Long spaceId = pictureQueryRequest.getSpaceId();
         if (spaceId == null) {
             pictureQueryRequest.setNullSpaceId(true);
+            pictureQueryRequest.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
         } else {
             User loginUser = userService.getLoginUser(request);
             Space space = spaceService.getById(spaceId);
@@ -221,12 +226,23 @@ public class PictureController {
         checkPicturePermission(loginUser, oldPicture,
                 com.fyq.shallowcloudlibrarybackend.constant.SpaceUserPermissionConstant.PICTURE_EDIT);
         // 操作数据库
+        pictureService.fillReviewParams(picture, loginUser);
         boolean result = pictureService.updateById(picture);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         return ResultUtils.success(true);
     }
 
     // 获取标签分类
+    @PostMapping("/review")
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    public BaseResponse<Boolean> doPictureReview(@RequestBody PictureReviewRequest pictureReviewRequest,
+                                                 HttpServletRequest request) {
+        ThrowUtils.throwIf(pictureReviewRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        pictureService.doPictureReview(pictureReviewRequest, loginUser);
+        return ResultUtils.success(true);
+    }
+
     @PostMapping("/search/color")
     public BaseResponse<List<PictureVO>> searchPictureByColor(@RequestBody SearchPictureByColorRequest searchPictureByColorRequest,
                                                               HttpServletRequest request) {
@@ -263,6 +279,8 @@ public class PictureController {
             Space space = spaceService.getById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
             spaceService.checkSpaceAuth(loginUser, space);
+        } else {
+            checkPublicPictureVisible(picture, request);
         }
         List<ImageSearchResult> resultList = ImageSearchApiFacade.searchImage(picture.getUrl());
         return ResultUtils.success(resultList);
@@ -292,5 +310,18 @@ public class PictureController {
 
     private long safeLong(Long value) {
         return value == null ? 0L : value;
+    }
+
+    private void checkPublicPictureVisible(Picture picture, HttpServletRequest request) {
+        if (PictureReviewStatusEnum.PASS.getValue().equals(picture.getReviewStatus())) {
+            return;
+        }
+        try {
+            User loginUser = userService.getLoginUser(request);
+            boolean canView = userService.isAdmin(loginUser) || loginUser.getId().equals(picture.getUserId());
+            ThrowUtils.throwIf(!canView, ErrorCode.NO_AUTH_ERROR);
+        } catch (RuntimeException e) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
+        }
     }
 }

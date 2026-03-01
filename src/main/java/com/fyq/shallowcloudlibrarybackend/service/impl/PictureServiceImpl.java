@@ -19,12 +19,14 @@ import com.fyq.shallowcloudlibrarybackend.mapper.PictureMapper;
 import com.fyq.shallowcloudlibrarybackend.model.dto.file.UploadPictureResult;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureReviewRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
 import com.fyq.shallowcloudlibrarybackend.model.entity.SpaceUser;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
+import com.fyq.shallowcloudlibrarybackend.model.enums.PictureReviewStatusEnum;
 import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceRoleEnum;
 import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceTypeEnum;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureVO;
@@ -169,6 +171,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         picture.setPicColor(uploadPictureResult.getPicColor());
         picture.setUserId(loginUser.getId());
         picture.setSpaceId(spaceId);
+        fillReviewParams(picture, loginUser);
         // 如果 pictureId 不为空，则更新图片信息, 否则新增图片信息
         if (pictureId != null) {
             // 如果是更新，需要补充 id 和编辑时间
@@ -274,6 +277,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         String picFormat = pictureQueryRequest.getPicFormat();
         String searchText = pictureQueryRequest.getSearchText();
         Long userId = pictureQueryRequest.getUserId();
+        Integer reviewStatus = pictureQueryRequest.getReviewStatus();
+        String reviewMessage = pictureQueryRequest.getReviewMessage();
+        Long reviewerId = pictureQueryRequest.getReviewerId();
         Long spaceId = pictureQueryRequest.getSpaceId();
         Boolean nullSpaceId = pictureQueryRequest.getNullSpaceId();
         Date startEditTime = pictureQueryRequest.getStartEditTime();
@@ -296,11 +302,14 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 .like(ObjUtil.isNotEmpty(name), "name", name)
                 .like(StrUtil.isNotBlank(introduction), "introduction", introduction)
                 .like(StrUtil.isNotBlank(picFormat), "picFormat", picFormat)
+                .like(StrUtil.isNotBlank(reviewMessage), "reviewMessage", reviewMessage)
                 .eq(StrUtil.isNotBlank(category), "category", category)
                 .eq(ObjUtil.isNotEmpty(picWidth), "picWidth", picWidth)
                 .eq(ObjUtil.isNotEmpty(picHeight), "picHeight", picHeight)
                 .eq(ObjUtil.isNotEmpty(picSize), "picSize", picSize)
                 .eq(ObjUtil.isNotEmpty(picScale), "picScale", picScale)
+                .eq(ObjUtil.isNotEmpty(reviewStatus), "reviewStatus", reviewStatus)
+                .eq(ObjUtil.isNotEmpty(reviewerId), "reviewerId", reviewerId)
                 .ge(ObjUtil.isNotEmpty(startEditTime), "editTime", startEditTime)
                 .lt(ObjUtil.isNotEmpty(endEditTime), "editTime", endEditTime);
         // JSON 数组查询
@@ -488,6 +497,45 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         boolean result = this.updateBatchById(pictureList);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "批量编辑失败");
+    }
+
+    @Override
+    public void doPictureReview(PictureReviewRequest pictureReviewRequest, User loginUser) {
+        ThrowUtils.throwIf(pictureReviewRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(loginUser == null || !userService.isAdmin(loginUser), ErrorCode.NO_AUTH_ERROR);
+        Long id = pictureReviewRequest.getId();
+        Integer reviewStatus = pictureReviewRequest.getReviewStatus();
+        PictureReviewStatusEnum reviewStatusEnum = PictureReviewStatusEnum.getEnumByValue(reviewStatus);
+        ThrowUtils.throwIf(id == null || reviewStatusEnum == null
+                || PictureReviewStatusEnum.REVIEWING.equals(reviewStatusEnum), ErrorCode.PARAMS_ERROR);
+        Picture oldPicture = this.getById(id);
+        ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
+        ThrowUtils.throwIf(reviewStatus.equals(oldPicture.getReviewStatus()), ErrorCode.PARAMS_ERROR, "请勿重复审核");
+        Picture updatePicture = new Picture();
+        updatePicture.setId(id);
+        updatePicture.setReviewStatus(reviewStatus);
+        updatePicture.setReviewMessage(pictureReviewRequest.getReviewMessage());
+        updatePicture.setReviewerId(loginUser.getId());
+        updatePicture.setReviewTime(new Date());
+        boolean result = this.updateById(updatePicture);
+        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+    }
+
+    @Override
+    public void fillReviewParams(Picture picture, User loginUser) {
+        ThrowUtils.throwIf(picture == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
+        if (userService.isAdmin(loginUser)) {
+            picture.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
+            picture.setReviewerId(loginUser.getId());
+            picture.setReviewMessage("管理员自动通过");
+            picture.setReviewTime(new Date());
+            return;
+        }
+        picture.setReviewStatus(PictureReviewStatusEnum.REVIEWING.getValue());
+        picture.setReviewMessage(null);
+        picture.setReviewerId(null);
+        picture.setReviewTime(null);
     }
 
     private MultipartFile buildMultipartFileByUrl(String fileUrl, int index) {
