@@ -27,6 +27,11 @@ public interface UserConstant {
     String ADMIN_ROLE = "admin";
 
     /**
+     * 会员角色
+     */
+    String VIP_ROLE = "vip";
+
+    /**
      * 被封号
      */
     String BAN_ROLE = "ban";

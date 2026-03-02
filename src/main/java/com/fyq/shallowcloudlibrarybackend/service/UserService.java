@@ -70,5 +70,14 @@ public interface UserService extends IService<User> {
     List<UserVO> getUserVOList(List<User> userList);
 
     // 将查询条件转换为查询Wrapper
+    /**
+     * 用户兑换会员
+     *
+     * @param user 当前用户
+     * @param vipCode 会员兑换码
+     * @return 是否成功
+     */
+    boolean exchangeVip(User user, String vipCode);
+
     QueryWrapper<User> getQueryWrapper(UserQueryRequest userQueryRequest);
 }

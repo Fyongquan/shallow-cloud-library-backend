@@ -1,8 +1,10 @@
 package com.fyq.shallowcloudlibrarybackend.service.impl;
 
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
@@ -11,8 +13,8 @@ import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
 import com.fyq.shallowcloudlibrarybackend.mapper.UserMapper;
 import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.user.VipCode;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
-import com.fyq.shallowcloudlibrarybackend.model.enums.UserRoleEnum;
 import com.fyq.shallowcloudlibrarybackend.model.vo.LoginUserVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
@@ -22,8 +24,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
 
 import javax.servlet.http.HttpServletRequest;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
 /**
@@ -33,6 +41,10 @@ import java.util.stream.Collectors;
 @Service
 public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         implements UserService {
+
+    private static final String VIP_CODE_FILE_RELATIVE_PATH = "src/main/resources/biz/vipCode.json";
+
+    private final ReentrantLock vipCodeLock = new ReentrantLock();
 
     /**
      * 用户注册
@@ -70,7 +82,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         user.setUserAccount(userAccount);
         user.setUserPassword(encryptPassword);
         user.setUserName("无名");
-        user.setUserRole(UserRoleEnum.USER.getValue());
+        user.setUserRole(UserConstant.DEFAULT_ROLE);
         boolean saveResult = this.save(user);
         if (!saveResult) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "注册失败，数据库错误");
@@ -157,7 +169,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
      */
     @Override
     public boolean isAdmin(User user) {
-        return user != null && UserRoleEnum.ADMIN.getValue().equals(user.getUserRole());
+        return user != null && UserConstant.ADMIN_ROLE.equals(user.getUserRole());
     }
 
     /**
@@ -218,6 +230,19 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
                 .collect(Collectors.toList());
     }
 
+    @Override
+    public boolean exchangeVip(User user, String vipCode) {
+        if (user == null || user.getId() == null) {
+            throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
+        }
+        if (StrUtil.isBlank(vipCode)) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "会员兑换码不能为空");
+        }
+        VipCode targetVipCode = validateAndMarkVipCode(vipCode.trim());
+        updateUserVipInfo(user, targetVipCode.getCode());
+        return true;
+    }
+
     /**
      * 将查询条件转换为查询Wrapper
      * @param userQueryRequest 查询条件
@@ -244,6 +269,73 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
                 .orderBy(StrUtil.isNotBlank(sortField),
                         sortOrder.equals(CommonConstant.SORT_ORDER_ASC), sortField);
         return queryWrapper;
+    }
+
+    private VipCode validateAndMarkVipCode(String vipCode) {
+        vipCodeLock.lock();
+        try {
+            List<VipCode> vipCodeList = readVipCodeList();
+            VipCode targetVipCode = vipCodeList.stream()
+                    .filter(item -> vipCode.equalsIgnoreCase(item.getCode()) && !item.isHasUsed())
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException(ErrorCode.PARAMS_ERROR, "会员兑换码无效或已使用"));
+            targetVipCode.setHasUsed(true);
+            writeVipCodeList(vipCodeList);
+            return targetVipCode;
+        } finally {
+            vipCodeLock.unlock();
+        }
+    }
+
+    private List<VipCode> readVipCodeList() {
+        Path vipCodePath = getVipCodePath();
+        if (!vipCodePath.toFile().exists()) {
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "会员兑换码配置不存在");
+        }
+        String content = FileUtil.readString(vipCodePath.toFile(), StandardCharsets.UTF_8);
+        if (StrUtil.isBlank(content)) {
+            return new ArrayList<>();
+        }
+        return JSONUtil.toList(JSONUtil.parseArray(content), VipCode.class);
+    }
+
+    private void writeVipCodeList(List<VipCode> vipCodeList) {
+        Path vipCodePath = getVipCodePath();
+        FileUtil.writeString(JSONUtil.toJsonPrettyStr(vipCodeList), vipCodePath.toFile(), StandardCharsets.UTF_8);
+    }
+
+    private Path getVipCodePath() {
+        return Paths.get(System.getProperty("user.dir"), VIP_CODE_FILE_RELATIVE_PATH);
+    }
+
+    private void updateUserVipInfo(User user, String usedVipCode) {
+        User latestUser = this.getById(user.getId());
+        if (latestUser == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "用户不存在");
+        }
+        Calendar calendar = Calendar.getInstance();
+        Date now = new Date();
+        Date baseExpireTime = latestUser.getVipExpireTime();
+        if (baseExpireTime != null && baseExpireTime.after(now)) {
+            calendar.setTime(baseExpireTime);
+        } else {
+            calendar.setTime(now);
+        }
+        calendar.add(Calendar.MONTH, 12);
+
+        User updateUser = new User();
+        updateUser.setId(latestUser.getId());
+        updateUser.setUserRole(UserConstant.VIP_ROLE);
+        updateUser.setVipExpireTime(calendar.getTime());
+        updateUser.setVipCode(usedVipCode);
+        if (latestUser.getVipNumber() == null) {
+            long vipCount = this.lambdaQuery().isNotNull(User::getVipNumber).count();
+            updateUser.setVipNumber(10000L + vipCount + 1);
+        }
+        boolean result = this.updateById(updateUser);
+        if (!result) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "会员兑换失败");
+        }
     }
 
 

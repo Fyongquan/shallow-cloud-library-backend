@@ -53,6 +53,18 @@ public class UserController {
     }
 
     /**
+     * 兑换会员
+     */
+    @PostMapping("/exchange/vip")
+    public BaseResponse<Boolean> exchangeVip(@RequestBody VipExchangeRequest vipExchangeRequest,
+                                             HttpServletRequest request) {
+        ThrowUtils.throwIf(vipExchangeRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        boolean result = userService.exchangeVip(loginUser, vipExchangeRequest.getVipCode());
+        return ResultUtils.success(result);
+    }
+
+    /**
      * 用户登录
      *
      * @param userLoginRequest
