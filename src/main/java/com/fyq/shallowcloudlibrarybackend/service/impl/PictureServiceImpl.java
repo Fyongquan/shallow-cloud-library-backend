@@ -10,6 +10,9 @@ import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.AliYunAiApi;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.CreateOutPaintingTaskRequest;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.CreateOutPaintingTaskResponse;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.constant.SpaceUserPermissionConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
@@ -17,6 +20,7 @@ import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.manager.FileManager;
 import com.fyq.shallowcloudlibrarybackend.mapper.PictureMapper;
 import com.fyq.shallowcloudlibrarybackend.model.dto.file.UploadPictureResult;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.CreatePictureOutPaintingTaskRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureReviewRequest;
@@ -70,13 +74,15 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     private final UserService userService;
     private final SpaceService spaceService;
     private final SpaceUserService spaceUserService;
+    private final AliYunAiApi aliYunAiApi;
 
     public PictureServiceImpl(FileManager fileManager, UserService userService, SpaceService spaceService,
-                              SpaceUserService spaceUserService) {
+                              SpaceUserService spaceUserService, AliYunAiApi aliYunAiApi) {
         this.fileManager = fileManager;
         this.userService = userService;
         this.spaceService = spaceService;
         this.spaceUserService = spaceUserService;
+        this.aliYunAiApi = aliYunAiApi;
     }
 
 
@@ -197,6 +203,13 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             ThrowUtils.throwIf(!updateSpaceResult, ErrorCode.OPERATION_ERROR, "更新空间统计失败");
         }
         return getPictureVO(picture, null);
+    }
+
+    @Override
+    public PictureVO uploadPicture(String fileUrl, PictureUploadRequest pictureUploadRequest, User loginUser) {
+        ThrowUtils.throwIf(StrUtil.isBlank(fileUrl), ErrorCode.PARAMS_ERROR, "图片地址不能为空");
+        MultipartFile multipartFile = buildMultipartFileByUrl(fileUrl, 1);
+        return uploadPicture(multipartFile, pictureUploadRequest, loginUser);
     }
 
     @Override
@@ -497,6 +510,38 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         boolean result = this.updateBatchById(pictureList);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "批量编辑失败");
+    }
+
+    @Override
+    public CreateOutPaintingTaskResponse createPictureOutPaintingTask(
+            CreatePictureOutPaintingTaskRequest createPictureOutPaintingTaskRequest, User loginUser) {
+        ThrowUtils.throwIf(createPictureOutPaintingTaskRequest == null
+                || createPictureOutPaintingTaskRequest.getPictureId() == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
+        Picture picture = this.getById(createPictureOutPaintingTaskRequest.getPictureId());
+        ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
+        Long spaceId = picture.getSpaceId();
+        if (spaceId == null) {
+            boolean canEdit = userService.isAdmin(loginUser) || loginUser.getId().equals(picture.getUserId());
+            ThrowUtils.throwIf(!canEdit, ErrorCode.NO_AUTH_ERROR);
+        } else {
+            Space space = spaceService.getById(spaceId);
+            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+            ThrowUtils.throwIf(!spaceService.hasPermission(loginUser, space, SpaceUserPermissionConstant.PICTURE_EDIT),
+                    ErrorCode.NO_AUTH_ERROR);
+        }
+        CreateOutPaintingTaskRequest request = new CreateOutPaintingTaskRequest();
+        CreateOutPaintingTaskRequest.Input input = new CreateOutPaintingTaskRequest.Input();
+        input.setImageUrl(picture.getUrl());
+        request.setInput(input);
+        CreateOutPaintingTaskRequest.Parameters parameters = createPictureOutPaintingTaskRequest.getParameters();
+        if (parameters == null) {
+            parameters = new CreateOutPaintingTaskRequest.Parameters();
+            parameters.setXScale(2.0F);
+            parameters.setYScale(2.0F);
+        }
+        request.setParameters(parameters);
+        return aliYunAiApi.createOutPaintingTask(request);
     }
 
     @Override

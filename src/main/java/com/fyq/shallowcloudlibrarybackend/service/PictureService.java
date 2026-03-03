@@ -5,10 +5,12 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.CreatePictureOutPaintingTaskRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureReviewRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.CreateOutPaintingTaskResponse;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureVO;
@@ -29,6 +31,16 @@ public interface PictureService extends IService<Picture> {
      * @param loginUser
      */
     PictureVO uploadPicture(MultipartFile multipartfile, PictureUploadRequest pictureUploadRequest, User loginUser);
+
+    /**
+     * 通过图片地址上传图片
+     *
+     * @param fileUrl 图片地址
+     * @param pictureUploadRequest 上传请求
+     * @param loginUser 当前用户
+     * @return 图片视图对象
+     */
+    PictureVO uploadPicture(String fileUrl, PictureUploadRequest pictureUploadRequest, User loginUser);
 
     /**
      * 批量抓取并上传图片
@@ -85,6 +97,15 @@ public interface PictureService extends IService<Picture> {
      * @param loginUser 当前用户
      */
     void editPictureByBatch(PictureEditByBatchRequest pictureEditByBatchRequest, User loginUser);
+
+    /**
+     * 创建 AI 扩图任务
+     *
+     * @param createPictureOutPaintingTaskRequest 创建请求
+     * @param loginUser 当前用户
+     * @return 扩图任务响应
+     */
+    CreateOutPaintingTaskResponse createPictureOutPaintingTask(CreatePictureOutPaintingTaskRequest createPictureOutPaintingTaskRequest, User loginUser);
 
     /**
      * @param picture:图片

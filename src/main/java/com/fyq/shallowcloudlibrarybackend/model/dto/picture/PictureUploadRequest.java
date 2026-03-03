@@ -23,4 +23,9 @@ public class PictureUploadRequest implements Serializable {
     private Long spaceId;
 
     private String picName;
+
+    /**
+     * 图片地址
+     */
+    private String fileUrl;
 }

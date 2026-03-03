@@ -1,7 +1,11 @@
 package com.fyq.shallowcloudlibrarybackend.controller;
 
 import cn.hutool.json.JSONUtil;
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.AliYunAiApi;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.CreateOutPaintingTaskResponse;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.GetOutPaintingTaskResponse;
 import com.fyq.shallowcloudlibrarybackend.api.imagesearch.ImageSearchApiFacade;
 import com.fyq.shallowcloudlibrarybackend.api.imagesearch.model.ImageSearchResult;
 import com.fyq.shallowcloudlibrarybackend.annotation.AuthCheck;
@@ -12,6 +16,7 @@ import com.fyq.shallowcloudlibrarybackend.common.ResultUtils;
 import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.CreatePictureOutPaintingTaskRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
@@ -51,11 +56,14 @@ public class PictureController {
     private PictureService pictureService;
     private UserService userService;
     private SpaceService spaceService;
+    private AliYunAiApi aliYunAiApi;
 
-    public PictureController(PictureService pictureService, UserService userService, SpaceService spaceService) {
+    public PictureController(PictureService pictureService, UserService userService, SpaceService spaceService,
+                             AliYunAiApi aliYunAiApi) {
         this.pictureService = pictureService;
         this.userService = userService;
         this.spaceService = spaceService;
+        this.aliYunAiApi = aliYunAiApi;
     }
 
     // 上传图片
@@ -63,6 +71,17 @@ public class PictureController {
     public BaseResponse<PictureVO> uploadPicture(@RequestPart("file") MultipartFile multipartfile, PictureUploadRequest pictureUploadRequest, HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
         PictureVO pictureVO = pictureService.uploadPicture(multipartfile, pictureUploadRequest, loginUser);
+        return ResultUtils.success(pictureVO);
+    }
+
+    @PostMapping("/upload/url")
+    public BaseResponse<PictureVO> uploadPictureByUrl(@RequestBody PictureUploadRequest pictureUploadRequest,
+                                                      HttpServletRequest request) {
+        ThrowUtils.throwIf(pictureUploadRequest == null || StrUtil.isBlank(pictureUploadRequest.getFileUrl()),
+                ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        PictureVO pictureVO = pictureService.uploadPicture(
+                pictureUploadRequest.getFileUrl(), pictureUploadRequest, loginUser);
         return ResultUtils.success(pictureVO);
     }
 
@@ -263,6 +282,25 @@ public class PictureController {
         User loginUser = userService.getLoginUser(request);
         pictureService.editPictureByBatch(pictureEditByBatchRequest, loginUser);
         return ResultUtils.success(true);
+    }
+
+    @PostMapping("/out_painting/create_task")
+    public BaseResponse<CreateOutPaintingTaskResponse> createPictureOutPaintingTask(
+            @RequestBody CreatePictureOutPaintingTaskRequest createPictureOutPaintingTaskRequest,
+            HttpServletRequest request) {
+        ThrowUtils.throwIf(createPictureOutPaintingTaskRequest == null
+                || createPictureOutPaintingTaskRequest.getPictureId() == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        CreateOutPaintingTaskResponse response = pictureService.createPictureOutPaintingTask(
+                createPictureOutPaintingTaskRequest, loginUser);
+        return ResultUtils.success(response);
+    }
+
+    @GetMapping("/out_painting/get_task")
+    public BaseResponse<GetOutPaintingTaskResponse> getPictureOutPaintingTask(String taskId) {
+        ThrowUtils.throwIf(StrUtil.isBlank(taskId), ErrorCode.PARAMS_ERROR);
+        GetOutPaintingTaskResponse response = aliYunAiApi.getOutPaintingTask(taskId);
+        return ResultUtils.success(response);
     }
 
     @PostMapping("/search/picture")
