@@ -1,18 +1,19 @@
 package com.fyq.shallowcloudlibrarybackend.controller;
 
-import cn.hutool.json.JSONUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fyq.shallowcloudlibrarybackend.annotation.AuthCheck;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.AliYunAiApi;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.CreateOutPaintingTaskResponse;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.GetOutPaintingTaskResponse;
 import com.fyq.shallowcloudlibrarybackend.api.imagesearch.ImageSearchApiFacade;
 import com.fyq.shallowcloudlibrarybackend.api.imagesearch.model.ImageSearchResult;
-import com.fyq.shallowcloudlibrarybackend.annotation.AuthCheck;
 import com.fyq.shallowcloudlibrarybackend.common.BaseResponse;
 import com.fyq.shallowcloudlibrarybackend.common.DeleteRequest;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.common.ResultUtils;
+import com.fyq.shallowcloudlibrarybackend.constant.SpaceUserPermissionConstant;
 import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
@@ -21,42 +22,47 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRe
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureReviewRequest;
-import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
-import com.fyq.shallowcloudlibrarybackend.model.dto.picture.SearchPictureByPictureRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureShareRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUpdateRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.SearchPictureByColorRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.SearchPictureByPictureRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.enums.PictureReviewStatusEnum;
+import com.fyq.shallowcloudlibrarybackend.model.vo.PictureShareVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureTagCategory;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureVO;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.BeanUtils;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 
 /**
- * PictureController
- * @author <a href="https://github.com/Fyongquan">FuYongquan</a>
- * @version 1.0.0
+ * 图片控制器
  */
 @RestController
 @RequestMapping("/picture")
 public class PictureController {
 
-    private PictureService pictureService;
-    private UserService userService;
-    private SpaceService spaceService;
-    private AliYunAiApi aliYunAiApi;
+    private final PictureService pictureService;
+    private final UserService userService;
+    private final SpaceService spaceService;
+    private final AliYunAiApi aliYunAiApi;
 
     public PictureController(PictureService pictureService, UserService userService, SpaceService spaceService,
                              AliYunAiApi aliYunAiApi) {
@@ -66,11 +72,12 @@ public class PictureController {
         this.aliYunAiApi = aliYunAiApi;
     }
 
-    // 上传图片
     @PostMapping("/upload")
-    public BaseResponse<PictureVO> uploadPicture(@RequestPart("file") MultipartFile multipartfile, PictureUploadRequest pictureUploadRequest, HttpServletRequest request) {
+    public BaseResponse<PictureVO> uploadPicture(@RequestPart("file") MultipartFile multipartFile,
+                                                 PictureUploadRequest pictureUploadRequest,
+                                                 HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
-        PictureVO pictureVO = pictureService.uploadPicture(multipartfile, pictureUploadRequest, loginUser);
+        PictureVO pictureVO = pictureService.uploadPicture(multipartFile, pictureUploadRequest, loginUser);
         return ResultUtils.success(pictureVO);
     }
 
@@ -95,7 +102,6 @@ public class PictureController {
         return ResultUtils.success(uploadCount);
     }
 
-    // 删除图片
     @PostMapping("delete")
     public BaseResponse<Boolean> deletePicture(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
         if (deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0) {
@@ -103,13 +109,9 @@ public class PictureController {
         }
         User loginUser = userService.getLoginUser(request);
         long id = deleteRequest.getId();
-        // 判断图片是否存在数据库中
         Picture oldPicture = pictureService.getById(id);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
-        // 只有管理员或者图片的创建者可以删除图片
-        checkPicturePermission(loginUser, oldPicture,
-                com.fyq.shallowcloudlibrarybackend.constant.SpaceUserPermissionConstant.PICTURE_DELETE);
-        // 操作数据库
+        checkPicturePermission(loginUser, oldPicture, SpaceUserPermissionConstant.PICTURE_DELETE);
         boolean result = pictureService.removeById(id);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         Long spaceId = oldPicture.getSpaceId();
@@ -127,55 +129,48 @@ public class PictureController {
         return ResultUtils.success(true);
     }
 
-    // 修改图片（仅管理员可以修改图片）
     @PostMapping("/update")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Boolean> updatePicture(@RequestBody PictureUpdateRequest pictureUpdateRequest, HttpServletRequest request) {
+    public BaseResponse<Boolean> updatePicture(@RequestBody PictureUpdateRequest pictureUpdateRequest,
+                                               HttpServletRequest request) {
         if (pictureUpdateRequest == null || pictureUpdateRequest.getId() <= 0) {
             return ResultUtils.error(ErrorCode.PARAMS_ERROR);
         }
         Picture picture = new Picture();
         BeanUtils.copyProperties(pictureUpdateRequest, picture);
-        // 注意将 list 转为 string
         picture.setTags(JSONUtil.toJsonStr(pictureUpdateRequest.getTags()));
-        // 数据校验
         pictureService.validPicture(picture);
-        // 判断是否存在
         long id = pictureUpdateRequest.getId();
         Picture oldPicture = pictureService.getById(id);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
-        // 操作数据库
         boolean result = pictureService.updateById(picture);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         return ResultUtils.success(true);
     }
 
-    // 根据id 获取图片（管理员）
     @GetMapping("/get")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Picture> getPictureById(Long id, HttpServletRequest request) {
         ThrowUtils.throwIf(id == null || id <= 0, ErrorCode.PARAMS_ERROR);
-        // 查询数据库
         Picture picture = pictureService.getById(id);
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR);
-        // 获取封装类
         return ResultUtils.success(picture);
     }
 
-    // 根据id 获取图片（用户）
     @GetMapping("/get/vo")
-    public BaseResponse<PictureVO> getPictureVOById(Long id, HttpServletRequest request) {
+    public BaseResponse<PictureVO> getPictureVOById(Long id, String shareCode, HttpServletRequest request) {
         ThrowUtils.throwIf(id == null || id <= 0, ErrorCode.PARAMS_ERROR);
-        // 查询数据库
         Picture picture = pictureService.getById(id);
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR);
-        // 获取封装类（只显示用户自己的图片）
         Long spaceId = picture.getSpaceId();
+        boolean canViewByShareCode = pictureService.verifyPictureShareCode(picture, shareCode);
         if (spaceId != null) {
-            User loginUser = userService.getLoginUser(request);
-            Space space = spaceService.getById(spaceId);
-            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-            spaceService.checkSpaceAuth(loginUser, space);
+            if (!canViewByShareCode) {
+                User loginUser = userService.getLoginUser(request);
+                Space space = spaceService.getById(spaceId);
+                ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+                spaceService.checkSpaceAuth(loginUser, space);
+            }
         } else {
             checkPublicPictureVisible(picture, request);
         }
@@ -183,25 +178,21 @@ public class PictureController {
         return ResultUtils.success(pictureVO);
     }
 
-    // 分页获取图片列表（管理员）
     @PostMapping("/list/page")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Page<Picture>> listPictureByPage(@RequestBody PictureQueryRequest pictureQueryRequest) {
         long current = pictureQueryRequest.getCurrent();
         long size = pictureQueryRequest.getPageSize();
-        // 查询数据库
         Page<Picture> picturePage = pictureService.page(new Page<>(current, size),
                 pictureService.getQueryWrapper(pictureQueryRequest));
         return ResultUtils.success(picturePage);
     }
 
-    // 分页获取图片列表（用户）
     @PostMapping("/list/page/vo")
     public BaseResponse<Page<PictureVO>> listPictureVOByPage(@RequestBody PictureQueryRequest pictureQueryRequest,
                                                              HttpServletRequest request) {
         long current = pictureQueryRequest.getCurrent();
         long size = pictureQueryRequest.getPageSize();
-        // 限制爬虫
         ThrowUtils.throwIf(size > 20, ErrorCode.PARAMS_ERROR);
         Long spaceId = pictureQueryRequest.getSpaceId();
         if (spaceId == null) {
@@ -213,45 +204,34 @@ public class PictureController {
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
             spaceService.checkSpaceAuth(loginUser, space);
         }
-        // 查询数据库
         Page<Picture> picturePage = pictureService.page(new Page<>(current, size),
                 pictureService.getQueryWrapper(pictureQueryRequest));
-        // 获取封装类（只显示用户自己的图片）
         Page<PictureVO> pictureVOPage = pictureService.getPictureVOPage(picturePage, request);
         return ResultUtils.success(pictureVOPage);
     }
 
-    // 编辑图片（用户）
     @PostMapping("/edit")
-    public BaseResponse<Boolean> editPicture(@RequestBody PictureEditRequest pictureEditRequest, HttpServletRequest request) {
+    public BaseResponse<Boolean> editPicture(@RequestBody PictureEditRequest pictureEditRequest,
+                                             HttpServletRequest request) {
         if (pictureEditRequest == null || pictureEditRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
-        // 在此处将实体类和 DTO 进行转换
         Picture picture = new Picture();
         BeanUtils.copyProperties(pictureEditRequest, picture);
-        // 注意将 list 转为 string
         picture.setTags(JSONUtil.toJsonStr(pictureEditRequest.getTags()));
-        // 设置编辑时间
         picture.setEditTime(new Date());
-        // 数据校验
         pictureService.validPicture(picture);
         User loginUser = userService.getLoginUser(request);
-        // 判断是否存在数据库中
         long id = pictureEditRequest.getId();
         Picture oldPicture = pictureService.getById(id);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
-        // 仅本人或管理员可编辑
-        checkPicturePermission(loginUser, oldPicture,
-                com.fyq.shallowcloudlibrarybackend.constant.SpaceUserPermissionConstant.PICTURE_EDIT);
-        // 操作数据库
+        checkPicturePermission(loginUser, oldPicture, SpaceUserPermissionConstant.PICTURE_EDIT);
         pictureService.fillReviewParams(picture, loginUser);
         boolean result = pictureService.updateById(picture);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         return ResultUtils.success(true);
     }
 
-    // 获取标签分类
     @PostMapping("/review")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Boolean> doPictureReview(@RequestBody PictureReviewRequest pictureReviewRequest,
@@ -263,13 +243,13 @@ public class PictureController {
     }
 
     @PostMapping("/search/color")
-    public BaseResponse<List<PictureVO>> searchPictureByColor(@RequestBody SearchPictureByColorRequest searchPictureByColorRequest,
+    public BaseResponse<List<PictureVO>> searchPictureByColor(@RequestBody SearchPictureByColorRequest requestBody,
                                                               HttpServletRequest request) {
-        ThrowUtils.throwIf(searchPictureByColorRequest == null, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(requestBody == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         List<PictureVO> pictureVOList = pictureService.searchPictureByColor(
-                searchPictureByColorRequest.getSpaceId(),
-                searchPictureByColorRequest.getPicColor(),
+                requestBody.getSpaceId(),
+                requestBody.getPicColor(),
                 loginUser
         );
         return ResultUtils.success(pictureVOList);
@@ -303,9 +283,19 @@ public class PictureController {
         return ResultUtils.success(response);
     }
 
+    @PostMapping("/share")
+    public BaseResponse<PictureShareVO> createPictureShare(@RequestBody PictureShareRequest pictureShareRequest,
+                                                           HttpServletRequest request) {
+        ThrowUtils.throwIf(pictureShareRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        PictureShareVO pictureShareVO = pictureService.createPictureShare(pictureShareRequest, loginUser);
+        return ResultUtils.success(pictureShareVO);
+    }
+
     @PostMapping("/search/picture")
-    public BaseResponse<List<ImageSearchResult>> searchPictureByPicture(@RequestBody SearchPictureByPictureRequest searchPictureByPictureRequest,
-                                                                        HttpServletRequest request) {
+    public BaseResponse<List<ImageSearchResult>> searchPictureByPicture(
+            @RequestBody SearchPictureByPictureRequest searchPictureByPictureRequest,
+            HttpServletRequest request) {
         ThrowUtils.throwIf(searchPictureByPictureRequest == null, ErrorCode.PARAMS_ERROR);
         Long pictureId = searchPictureByPictureRequest.getPictureId();
         ThrowUtils.throwIf(pictureId == null || pictureId <= 0, ErrorCode.PARAMS_ERROR);
@@ -327,12 +317,13 @@ public class PictureController {
     @GetMapping("/tag_category")
     public BaseResponse<PictureTagCategory> listPictureTagCategory() {
         PictureTagCategory pictureTagCategory = new PictureTagCategory();
-        List<String> tagList = Arrays.asList("热门", "搞笑", "生活", "高清", "艺术", "校园", "背景", "简历", "创意");
+        List<String> tagList = Arrays.asList("热门", "搞笑", "生活", "高清", "艺术", "校园", "背景", "简约", "创意");
         List<String> categoryList = Arrays.asList("模板", "电商", "表情包", "素材", "海报");
         pictureTagCategory.setTagList(tagList);
         pictureTagCategory.setCategoryList(categoryList);
         return ResultUtils.success(pictureTagCategory);
     }
+
     private void checkPicturePermission(User loginUser, Picture picture, String needPermission) {
         Long spaceId = picture.getSpaceId();
         if (spaceId != null) {

@@ -1,6 +1,7 @@
 package com.fyq.shallowcloudlibrarybackend.service.impl;
 
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.StrUtil;
@@ -24,6 +25,7 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.picture.CreatePictureOutPain
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureReviewRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureShareRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
@@ -33,6 +35,7 @@ import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.enums.PictureReviewStatusEnum;
 import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceRoleEnum;
 import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceTypeEnum;
+import com.fyq.shallowcloudlibrarybackend.model.vo.PictureShareVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
@@ -41,10 +44,12 @@ import com.fyq.shallowcloudlibrarybackend.service.SpaceUserService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import com.fyq.shallowcloudlibrarybackend.utils.ByteArrayMultipartFile;
 import com.fyq.shallowcloudlibrarybackend.utils.ColorSimilarUtils;
+import com.fyq.shallowcloudlibrarybackend.utils.PictureShareUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -70,11 +75,19 @@ import java.util.stream.Collectors;
 public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         implements PictureService {
 
+    private static final int MAX_SHARE_EXPIRE_DAYS = 30;
+
     private final FileManager fileManager;
     private final UserService userService;
     private final SpaceService spaceService;
     private final SpaceUserService spaceUserService;
     private final AliYunAiApi aliYunAiApi;
+
+    @Value("${picture.share.secret:shallow-cloud-library-share-secret}")
+    private String pictureShareSecret;
+
+    @Value("${picture.share.defaultExpireDays:7}")
+    private Integer defaultShareExpireDays;
 
     public PictureServiceImpl(FileManager fileManager, UserService userService, SpaceService spaceService,
                               SpaceUserService spaceUserService, AliYunAiApi aliYunAiApi) {
@@ -542,6 +555,46 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         request.setParameters(parameters);
         return aliYunAiApi.createOutPaintingTask(request);
+    }
+
+    @Override
+    public PictureShareVO createPictureShare(PictureShareRequest pictureShareRequest, User loginUser) {
+        ThrowUtils.throwIf(pictureShareRequest == null || pictureShareRequest.getPictureId() == null,
+                ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
+        Picture picture = this.getById(pictureShareRequest.getPictureId());
+        ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
+        Integer expireDays = ObjUtil.defaultIfNull(pictureShareRequest.getExpireDays(), defaultShareExpireDays);
+        ThrowUtils.throwIf(expireDays == null || expireDays < 1 || expireDays > MAX_SHARE_EXPIRE_DAYS,
+                ErrorCode.PARAMS_ERROR, "分享有效期不合法");
+
+        Long spaceId = picture.getSpaceId();
+        if (spaceId == null) {
+            ThrowUtils.throwIf(!PictureReviewStatusEnum.PASS.getValue().equals(picture.getReviewStatus()),
+                    ErrorCode.OPERATION_ERROR, "待审核图片不支持分享");
+        } else {
+            Space space = spaceService.getById(spaceId);
+            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+            ThrowUtils.throwIf(!spaceService.hasPermission(loginUser, space, SpaceUserPermissionConstant.PICTURE_VIEW),
+                    ErrorCode.NO_AUTH_ERROR);
+        }
+
+        Date expireTime = DateUtil.offsetDay(new Date(), expireDays);
+        String shareCode = PictureShareUtils.generateShareCode(picture.getId(), expireTime.getTime(), pictureShareSecret);
+        PictureShareVO pictureShareVO = new PictureShareVO();
+        pictureShareVO.setPictureId(picture.getId());
+        pictureShareVO.setShareCode(shareCode);
+        pictureShareVO.setSharePath(String.format("/picture/%s?shareCode=%s", picture.getId(), shareCode));
+        pictureShareVO.setExpireTime(expireTime);
+        return pictureShareVO;
+    }
+
+    @Override
+    public boolean verifyPictureShareCode(Picture picture, String shareCode) {
+        if (picture == null || StrUtil.isBlank(shareCode)) {
+            return false;
+        }
+        return PictureShareUtils.verifyShareCode(shareCode, picture.getId(), pictureShareSecret);
     }
 
     @Override

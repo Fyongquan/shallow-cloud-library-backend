@@ -81,6 +81,10 @@ cos:
 # 阿里云 AI 配置
 aliYunAi:
   apiKey: ${ali.aliYunAi.apiKey:}
+picture:
+  share:
+    secret: ${picture.share.secret:shallow-cloud-library-share-secret}
+    defaultExpireDays: 7
 # 接口文档配置 文档地址：http://localhost:8123/api/doc.html
 knife4j:
   enable: true

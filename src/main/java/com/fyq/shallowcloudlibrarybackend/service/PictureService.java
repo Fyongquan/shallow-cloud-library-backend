@@ -8,11 +8,13 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRe
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.CreatePictureOutPaintingTaskRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureReviewRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureShareRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.CreateOutPaintingTaskResponse;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
+import com.fyq.shallowcloudlibrarybackend.model.vo.PictureShareVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureVO;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -106,6 +108,10 @@ public interface PictureService extends IService<Picture> {
      * @return 扩图任务响应
      */
     CreateOutPaintingTaskResponse createPictureOutPaintingTask(CreatePictureOutPaintingTaskRequest createPictureOutPaintingTaskRequest, User loginUser);
+
+    PictureShareVO createPictureShare(PictureShareRequest pictureShareRequest, User loginUser);
+
+    boolean verifyPictureShareCode(Picture picture, String shareCode);
 
     /**
      * @param picture:图片
