@@ -8,7 +8,7 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.SpaceVO;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
 * @author 付yq

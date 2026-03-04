@@ -4,10 +4,6 @@ spring:
   # 默认 dev 环境
   profiles:
     active: dev
-  # 支持 swagger3
-  mvc:
-    pathmatch:
-      matching-strategy: ant_path_matcher
   # session 配置
   session:
     store-type: redis
@@ -84,7 +80,7 @@ cos:
     bucket: ${cos.client.bucket}
 # 阿里云 AI 配置
 aliYunAi:
-  apiKey: ${aliYunAi.apiKey:}
+  apiKey: ${ali.aliYunAi.apiKey:}
 # 接口文档配置 文档地址：http://localhost:8123/api/doc.html
 knife4j:
   enable: true

@@ -20,7 +20,7 @@ import com.fyq.shallowcloudlibrarybackend.model.vo.space.analyze.SpaceUserAnalyz
 import com.fyq.shallowcloudlibrarybackend.service.SpaceAnalyzeService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import java.util.List;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
