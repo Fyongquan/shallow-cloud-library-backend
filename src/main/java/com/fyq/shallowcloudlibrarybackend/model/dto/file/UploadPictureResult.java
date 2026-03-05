@@ -2,6 +2,8 @@ package com.fyq.shallowcloudlibrarybackend.model.dto.file;
 
 import lombok.Data;
 
+import java.util.List;
+
 /**
  * UploadPictureResult
  * 接收图片解析信息的包装类
@@ -47,4 +49,6 @@ public class UploadPictureResult {
     private String picFormat;
 
     private String picColor;
+
+    private List<String> picColorPalette;
 }

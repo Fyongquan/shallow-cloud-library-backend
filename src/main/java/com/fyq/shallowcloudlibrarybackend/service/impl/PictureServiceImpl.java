@@ -188,6 +188,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         picture.setPicScale(uploadPictureResult.getPicScale());
         picture.setPicFormat(uploadPictureResult.getPicFormat());
         picture.setPicColor(uploadPictureResult.getPicColor());
+        picture.setPicColorPalette(JSONUtil.toJsonStr(uploadPictureResult.getPicColorPalette()));
         picture.setUserId(loginUser.getId());
         picture.setSpaceId(spaceId);
         fillReviewParams(picture, loginUser);
@@ -468,19 +469,16 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 ErrorCode.NO_AUTH_ERROR);
         List<Picture> pictureList = this.lambdaQuery()
                 .eq(Picture::getSpaceId, spaceId)
-                .isNotNull(Picture::getPicColor)
                 .list();
         if (CollUtil.isEmpty(pictureList)) {
             return new ArrayList<>();
         }
         Color targetColor = Color.decode(picColor);
         return pictureList.stream()
+                .filter(picture -> CollUtil.isNotEmpty(getPictureColorList(picture)))
                 .sorted(Comparator.comparingDouble(picture -> {
-                    String hexColor = picture.getPicColor();
-                    if (StrUtil.isBlank(hexColor)) {
-                        return Double.MAX_VALUE;
-                    }
-                    return -ColorSimilarUtils.calculateSimilarity(targetColor, Color.decode(hexColor));
+                    double similarity = getBestColorSimilarity(targetColor, picture);
+                    return -similarity;
                 }))
                 .limit(12)
                 .map(picture -> getPictureVO(picture, null))
@@ -634,6 +632,43 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         picture.setReviewMessage(null);
         picture.setReviewerId(null);
         picture.setReviewTime(null);
+    }
+
+    private double getBestColorSimilarity(Color targetColor, Picture picture) {
+        return getPictureColorList(picture).stream()
+                .map(this::safeDecodeColor)
+                .filter(ObjUtil::isNotNull)
+                .mapToDouble(color -> ColorSimilarUtils.calculateSimilarity(targetColor, color))
+                .max()
+                .orElse(Double.MIN_VALUE);
+    }
+
+    private List<String> getPictureColorList(Picture picture) {
+        if (picture == null) {
+            return List.of();
+        }
+        String picColorPalette = picture.getPicColorPalette();
+        if (JSONUtil.isTypeJSONArray(picColorPalette)) {
+            List<String> colorList = JSONUtil.toList(picColorPalette, String.class);
+            if (CollUtil.isNotEmpty(colorList)) {
+                return colorList;
+            }
+        }
+        if (StrUtil.isNotBlank(picture.getPicColor())) {
+            return List.of(picture.getPicColor());
+        }
+        return List.of();
+    }
+
+    private Color safeDecodeColor(String hexColor) {
+        if (StrUtil.isBlank(hexColor)) {
+            return null;
+        }
+        try {
+            return Color.decode(hexColor);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private MultipartFile buildMultipartFileByUrl(String fileUrl, int index) {

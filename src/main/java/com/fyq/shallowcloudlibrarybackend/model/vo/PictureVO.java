@@ -57,6 +57,8 @@ public class PictureVO implements Serializable {
 
     private String picColor;
 
+    private List<String> picColorPalette;
+
     // 用户id
     private Long userId;
 
@@ -87,6 +89,7 @@ public class PictureVO implements Serializable {
         BeanUtils.copyProperties(vo, obj);
         // 类型转换
         obj.setTags(JSONUtil.toJsonStr(vo.getTags()));
+        obj.setPicColorPalette(JSONUtil.toJsonStr(vo.getPicColorPalette()));
         return obj;
     }
 
@@ -102,6 +105,11 @@ public class PictureVO implements Serializable {
         BeanUtils.copyProperties(obj, vo);
         // 类型转换
         vo.setTags(JSONUtil.toList(obj.getTags(), String.class));
+        if (JSONUtil.isTypeJSON(obj.getPicColorPalette())) {
+            vo.setPicColorPalette(JSONUtil.toList(obj.getPicColorPalette(), String.class));
+        } else if (obj.getPicColor() != null) {
+            vo.setPicColorPalette(List.of(obj.getPicColor()));
+        }
         return vo;
     }
 }

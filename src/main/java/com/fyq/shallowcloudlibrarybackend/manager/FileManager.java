@@ -16,12 +16,17 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * FileManager
@@ -76,7 +81,9 @@ public class FileManager {
             uploadPictureResult.setPicScale(picScale);
             uploadPictureResult.setPicFormat(imageInfo.getFormat());
             uploadPictureResult.setPicSize(FileUtil.size(file));
-            uploadPictureResult.setPicColor(getAverageColor(file));
+            List<String> representativeColors = getRepresentativeColors(file, 5);
+            uploadPictureResult.setPicColor(representativeColors.isEmpty() ? null : representativeColors.get(0));
+            uploadPictureResult.setPicColorPalette(representativeColors);
             uploadPictureResult.setUrl(cosClientConfig.getHost() + "/" +uploadPath);
             return uploadPictureResult;
         } catch (IOException e) {
@@ -122,34 +129,74 @@ public class FileManager {
         }
     }
 
-    private String getAverageColor(File file) {
+    private List<String> getRepresentativeColors(File file, int maxColorCount) {
         try {
             BufferedImage image = ImageIO.read(file);
             if (image == null) {
-                return null;
+                return List.of();
             }
-            long red = 0L;
-            long green = 0L;
-            long blue = 0L;
-            long count = 0L;
+            Map<Integer, Long> colorCountMap = new HashMap<>();
             int stepX = Math.max(1, image.getWidth() / 100);
             int stepY = Math.max(1, image.getHeight() / 100);
             for (int x = 0; x < image.getWidth(); x += stepX) {
                 for (int y = 0; y < image.getHeight(); y += stepY) {
-                    int rgb = image.getRGB(x, y);
-                    red += (rgb >> 16) & 0xFF;
-                    green += (rgb >> 8) & 0xFF;
-                    blue += rgb & 0xFF;
-                    count++;
+                    Color color = new Color(image.getRGB(x, y), true);
+                    if (color.getAlpha() < 32) {
+                        continue;
+                    }
+                    int quantizedRgb = quantizeColor(color);
+                    colorCountMap.merge(quantizedRgb, 1L, Long::sum);
                 }
             }
-            if (count == 0) {
-                return null;
+            if (colorCountMap.isEmpty()) {
+                return List.of();
             }
-            return String.format("#%02X%02X%02X", red / count, green / count, blue / count);
+            List<Color> selectedColors = new ArrayList<>();
+            return colorCountMap.entrySet().stream()
+                    .sorted((entry1, entry2) -> Long.compare(entry2.getValue(), entry1.getValue()))
+                    .map(entry -> new Color(entry.getKey()))
+                    .filter(color -> isDistinctColor(color, selectedColors, 0.90))
+                    .limit(maxColorCount)
+                    .map(this::toHexColor)
+                    .collect(Collectors.toList());
         } catch (IOException e) {
             log.warn("提取图片主色失败, file={}", file.getAbsolutePath(), e);
-            return null;
+            return List.of();
         }
+    }
+
+    private int quantizeColor(Color color) {
+        int red = quantizeChannel(color.getRed());
+        int green = quantizeChannel(color.getGreen());
+        int blue = quantizeChannel(color.getBlue());
+        return new Color(red, green, blue).getRGB();
+    }
+
+    private int quantizeChannel(int channelValue) {
+        int bucketSize = 32;
+        int bucketStart = (channelValue / bucketSize) * bucketSize;
+        return Math.min(255, bucketStart + bucketSize / 2);
+    }
+
+    private boolean isDistinctColor(Color candidateColor, List<Color> selectedColors, double similarityThreshold) {
+        for (Color selectedColor : selectedColors) {
+            if (calculateColorSimilarity(candidateColor, selectedColor) >= similarityThreshold) {
+                return false;
+            }
+        }
+        selectedColors.add(candidateColor);
+        return true;
+    }
+
+    private double calculateColorSimilarity(Color color1, Color color2) {
+        int redDiff = color1.getRed() - color2.getRed();
+        int greenDiff = color1.getGreen() - color2.getGreen();
+        int blueDiff = color1.getBlue() - color2.getBlue();
+        double distance = Math.sqrt(redDiff * redDiff + greenDiff * greenDiff + blueDiff * blueDiff);
+        return 1 - distance / Math.sqrt(3 * Math.pow(255, 2));
+    }
+
+    private String toHexColor(Color color) {
+        return String.format("#%02X%02X%02X", color.getRed(), color.getGreen(), color.getBlue());
     }
 }

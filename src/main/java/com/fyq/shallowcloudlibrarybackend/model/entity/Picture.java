@@ -133,4 +133,9 @@ public class Picture implements Serializable {
      * 图片主色调
      */
     private String picColor;
+
+    /**
+     * 鍥剧墖浠ｈ〃鑹插垪琛紙JSON 鏁扮粍锛?
+     */
+    private String picColorPalette;
 }
