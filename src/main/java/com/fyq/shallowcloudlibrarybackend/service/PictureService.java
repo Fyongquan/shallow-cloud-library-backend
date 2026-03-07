@@ -12,6 +12,8 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureShareRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.CreateOutPaintingTaskResponse;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.Text2ImageTaskRequest;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.Text2ImageTaskResponse;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureShareVO;
@@ -108,6 +110,8 @@ public interface PictureService extends IService<Picture> {
      * @return 扩图任务响应
      */
     CreateOutPaintingTaskResponse createPictureOutPaintingTask(CreatePictureOutPaintingTaskRequest createPictureOutPaintingTaskRequest, User loginUser);
+
+    Text2ImageTaskResponse createText2ImageTask(Text2ImageTaskRequest text2ImageTaskRequest, User loginUser);
 
     PictureShareVO createPictureShare(PictureShareRequest pictureShareRequest, User loginUser);
 

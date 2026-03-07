@@ -7,6 +7,9 @@ import com.fyq.shallowcloudlibrarybackend.annotation.AuthCheck;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.AliYunAiApi;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.CreateOutPaintingTaskResponse;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.GetOutPaintingTaskResponse;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.GetText2ImageTaskResponse;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.Text2ImageTaskRequest;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.Text2ImageTaskResponse;
 import com.fyq.shallowcloudlibrarybackend.api.imagesearch.ImageSearchApiFacade;
 import com.fyq.shallowcloudlibrarybackend.api.imagesearch.model.ImageSearchResult;
 import com.fyq.shallowcloudlibrarybackend.common.BaseResponse;
@@ -283,6 +286,26 @@ public class PictureController {
     public BaseResponse<GetOutPaintingTaskResponse> getPictureOutPaintingTask(@RequestParam("taskId") String taskId) {
         ThrowUtils.throwIf(StrUtil.isBlank(taskId), ErrorCode.PARAMS_ERROR);
         GetOutPaintingTaskResponse response = aliYunAiApi.getOutPaintingTask(taskId);
+        return ResultUtils.success(response);
+    }
+
+    @PostMapping("/text_gen/create_task")
+    public BaseResponse<Text2ImageTaskResponse> createPictureByText(@RequestBody Text2ImageTaskRequest text2ImageTaskRequest,
+                                                                    HttpServletRequest request) {
+        ThrowUtils.throwIf(text2ImageTaskRequest == null || text2ImageTaskRequest.getInput() == null
+                        || StrUtil.isBlank(text2ImageTaskRequest.getInput().getPrompt()),
+                ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        Text2ImageTaskResponse response = pictureService.createText2ImageTask(text2ImageTaskRequest, loginUser);
+        return ResultUtils.success(response);
+    }
+
+    @GetMapping("/text_gen/get_task")
+    public BaseResponse<GetText2ImageTaskResponse> getText2ImageTask(@RequestParam("taskId") String taskId,
+                                                                     HttpServletRequest request) {
+        ThrowUtils.throwIf(StrUtil.isBlank(taskId), ErrorCode.PARAMS_ERROR);
+        userService.getLoginUser(request);
+        GetText2ImageTaskResponse response = aliYunAiApi.getText2ImageTask(taskId);
         return ResultUtils.success(response);
     }
 

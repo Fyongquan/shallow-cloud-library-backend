@@ -14,6 +14,8 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.AliYunAiApi;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.CreateOutPaintingTaskRequest;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.CreateOutPaintingTaskResponse;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.Text2ImageTaskRequest;
+import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.Text2ImageTaskResponse;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.constant.SpaceUserPermissionConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
@@ -553,6 +555,31 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         request.setParameters(parameters);
         return aliYunAiApi.createOutPaintingTask(request);
+    }
+
+    @Override
+    public Text2ImageTaskResponse createText2ImageTask(Text2ImageTaskRequest text2ImageTaskRequest, User loginUser) {
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
+        ThrowUtils.throwIf(text2ImageTaskRequest == null || text2ImageTaskRequest.getInput() == null
+                        || StrUtil.isBlank(text2ImageTaskRequest.getInput().getPrompt()),
+                ErrorCode.PARAMS_ERROR);
+        if (text2ImageTaskRequest.getParameters() == null) {
+            text2ImageTaskRequest.setParameters(new Text2ImageTaskRequest.Parameters());
+        }
+        if (StrUtil.isBlank(text2ImageTaskRequest.getModel())) {
+            text2ImageTaskRequest.setModel("wanx-v1");
+        }
+        if (StrUtil.isBlank(text2ImageTaskRequest.getParameters().getStyle())) {
+            text2ImageTaskRequest.getParameters().setStyle("<auto>");
+        }
+        if (StrUtil.isBlank(text2ImageTaskRequest.getParameters().getSize())) {
+            text2ImageTaskRequest.getParameters().setSize("1024*1024");
+        }
+        Integer imageCount = text2ImageTaskRequest.getParameters().getN();
+        if (imageCount == null || imageCount < 1 || imageCount > 4) {
+            text2ImageTaskRequest.getParameters().setN(1);
+        }
+        return aliYunAiApi.createText2ImageTask(text2ImageTaskRequest);
     }
 
     @Override
