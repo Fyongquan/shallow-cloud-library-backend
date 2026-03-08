@@ -12,7 +12,9 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.file.UploadPictureResult;
 import com.qcloud.cos.model.PutObjectResult;
 import com.qcloud.cos.model.ciModel.persistence.ImageInfo;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
@@ -37,6 +39,9 @@ import java.util.stream.Collectors;
 @Component
 @Slf4j
 public class FileManager {
+
+    @Value("${spring.servlet.multipart.max-file-size:10MB}")
+    private String maxPictureFileSize;
 
     private CosClientConfig cosClientConfig;
     private CosManager cosManager;
@@ -84,12 +89,12 @@ public class FileManager {
             List<String> representativeColors = getRepresentativeColors(file, 5);
             uploadPictureResult.setPicColor(representativeColors.isEmpty() ? null : representativeColors.get(0));
             uploadPictureResult.setPicColorPalette(representativeColors);
-            uploadPictureResult.setUrl(cosClientConfig.getHost() + "/" +uploadPath);
+            uploadPictureResult.setUrl(cosClientConfig.getHost() + "/" + uploadPath);
             return uploadPictureResult;
         } catch (IOException e) {
             log.error("图片上传到对象存储失败", e);
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "上传失败");
-        }finally {
+        } finally {
             // 删除临时文件
             this.deleteTempFile(file);
         }
@@ -104,8 +109,9 @@ public class FileManager {
         ThrowUtils.throwIf(multipartfile == null, ErrorCode.PARAMS_ERROR, "上传文件不能为空");
         // 1、校验文件大小
         long fileSize = multipartfile.getSize();
-        final long ONE_M = 1024 * 1024;
-        ThrowUtils.throwIf(fileSize > 2 * ONE_M, ErrorCode.PARAMS_ERROR, "上传文件大小不能超过2M");
+        long maxFileSize = DataSize.parse(maxPictureFileSize).toBytes();
+        ThrowUtils.throwIf(fileSize > maxFileSize, ErrorCode.PARAMS_ERROR,
+                "上传文件大小不能超过" + maxPictureFileSize);
         // 2、校验文件后缀
         String fileSuffix = FileUtil.getSuffix(multipartfile.getOriginalFilename());
         // 允许上传的文件后缀
