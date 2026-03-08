@@ -3,11 +3,14 @@ package com.fyq.shallowcloudlibrarybackend.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserPasswordUpdateRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserProfileUpdateRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.LoginUserVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 /**
@@ -78,6 +81,33 @@ public interface UserService extends IService<User> {
      * @return 是否成功
      */
     boolean exchangeVip(User user, String vipCode);
+
+    /**
+     * 普通用户更新个人资料
+     *
+     * @param user 当前用户
+     * @param userProfileUpdateRequest 更新请求
+     * @return 是否成功
+     */
+    boolean updateUserProfile(User user, UserProfileUpdateRequest userProfileUpdateRequest);
+
+    /**
+     * 普通用户修改密码
+     *
+     * @param user 当前用户
+     * @param userPasswordUpdateRequest 修改密码请求
+     * @return 是否成功
+     */
+    boolean updateUserPassword(User user, UserPasswordUpdateRequest userPasswordUpdateRequest);
+
+    /**
+     * 上传用户头像
+     *
+     * @param multipartFile 裁剪后的头像文件
+     * @param user 当前用户
+     * @return 头像访问地址
+     */
+    String uploadUserAvatar(MultipartFile multipartFile, User user);
 
     QueryWrapper<User> getQueryWrapper(UserQueryRequest userQueryRequest);
 }

@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 /**
@@ -90,6 +91,37 @@ public class UserController {
     /**
      * 用户注销
      */
+    @PostMapping("/update/my")
+    public BaseResponse<Boolean> updateMyUser(@RequestBody UserProfileUpdateRequest userProfileUpdateRequest,
+                                              HttpServletRequest request) {
+        ThrowUtils.throwIf(userProfileUpdateRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        boolean result = userService.updateUserProfile(loginUser, userProfileUpdateRequest);
+        User latestUser = userService.getById(loginUser.getId());
+        request.getSession().setAttribute(UserConstant.USER_LOGIN_STATE, latestUser);
+        return ResultUtils.success(result);
+    }
+
+    @PostMapping("/update/my/password")
+    public BaseResponse<Boolean> updateMyUserPassword(@RequestBody UserPasswordUpdateRequest userPasswordUpdateRequest,
+                                                      HttpServletRequest request) {
+        ThrowUtils.throwIf(userPasswordUpdateRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        boolean result = userService.updateUserPassword(loginUser, userPasswordUpdateRequest);
+        User latestUser = userService.getById(loginUser.getId());
+        request.getSession().setAttribute(UserConstant.USER_LOGIN_STATE, latestUser);
+        return ResultUtils.success(result);
+    }
+
+    @PostMapping("/avatar/upload")
+    public BaseResponse<String> uploadUserAvatar(@RequestPart("file") MultipartFile multipartFile,
+                                                 HttpServletRequest request) {
+        ThrowUtils.throwIf(multipartFile == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        String avatarUrl = userService.uploadUserAvatar(multipartFile, loginUser);
+        return ResultUtils.success(avatarUrl);
+    }
+
     @PostMapping("/logout")
     public BaseResponse<Boolean> userLogout(HttpServletRequest request) {
         ThrowUtils.throwIf(request == null, ErrorCode.PARAMS_ERROR);

@@ -1,8 +1,10 @@
 package com.fyq.shallowcloudlibrarybackend.service.impl;
 
-import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.io.FileUtil;
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.ObjUtil;
+import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -10,8 +12,13 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.constant.CommonConstant;
 import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
+import com.fyq.shallowcloudlibrarybackend.config.CosClientConfig;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
+import com.fyq.shallowcloudlibrarybackend.manager.CosManager;
+import com.fyq.shallowcloudlibrarybackend.manager.FileManager;
 import com.fyq.shallowcloudlibrarybackend.mapper.UserMapper;
+import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserPasswordUpdateRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserProfileUpdateRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.user.VipCode;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
@@ -22,8 +29,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
+import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -45,6 +55,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     private static final String VIP_CODE_FILE_RELATIVE_PATH = "src/main/resources/biz/vipCode.json";
 
     private final ReentrantLock vipCodeLock = new ReentrantLock();
+    private final FileManager fileManager;
+    private final CosManager cosManager;
+    private final CosClientConfig cosClientConfig;
+
+    public UserServiceImpl(FileManager fileManager, CosManager cosManager, CosClientConfig cosClientConfig) {
+        this.fileManager = fileManager;
+        this.cosManager = cosManager;
+        this.cosClientConfig = cosClientConfig;
+    }
 
     /**
      * 用户注册
@@ -248,6 +267,108 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
      * @param userQueryRequest 查询条件
      * @return 查询Wrapper
      */
+    @Override
+    public boolean updateUserProfile(User user, UserProfileUpdateRequest userProfileUpdateRequest) {
+        if (user == null || user.getId() == null) {
+            throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
+        }
+        if (userProfileUpdateRequest == null) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "请求参数为空");
+        }
+        String userName = StrUtil.trim(userProfileUpdateRequest.getUserName());
+        String userAvatar = StrUtil.trim(userProfileUpdateRequest.getUserAvatar());
+        String userProfile = StrUtil.trim(userProfileUpdateRequest.getUserProfile());
+        if (StrUtil.isBlank(userName)) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "昵称不能为空");
+        }
+        if (userName.length() > 20) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "昵称长度不能超过 20");
+        }
+        if (StrUtil.isNotBlank(userAvatar) && userAvatar.length() > 1024) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "头像地址过长");
+        }
+        if (StrUtil.isNotBlank(userProfile) && userProfile.length() > 500) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "个人简介不能超过 500 字");
+        }
+        User updateUser = new User();
+        updateUser.setId(user.getId());
+        updateUser.setUserName(userName);
+        updateUser.setUserAvatar(userAvatar);
+        updateUser.setUserProfile(userProfile);
+        boolean result = this.updateById(updateUser);
+        if (!result) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "更新个人资料失败");
+        }
+        return true;
+    }
+
+    @Override
+    public boolean updateUserPassword(User user, UserPasswordUpdateRequest userPasswordUpdateRequest) {
+        if (user == null || user.getId() == null) {
+            throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
+        }
+        if (userPasswordUpdateRequest == null) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "请求参数为空");
+        }
+        String oldPassword = StrUtil.trim(userPasswordUpdateRequest.getOldPassword());
+        String newPassword = StrUtil.trim(userPasswordUpdateRequest.getNewPassword());
+        String checkPassword = StrUtil.trim(userPasswordUpdateRequest.getCheckPassword());
+        if (StrUtil.hasBlank(oldPassword, newPassword, checkPassword)) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "密码参数不能为空");
+        }
+        if (oldPassword.length() < 8 || newPassword.length() < 8 || checkPassword.length() < 8) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "密码长度不能小于 8 位");
+        }
+        if (!newPassword.equals(checkPassword)) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "两次输入的新密码不一致");
+        }
+        if (oldPassword.equals(newPassword)) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "新密码不能与原密码相同");
+        }
+        User latestUser = this.getById(user.getId());
+        if (latestUser == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "用户不存在");
+        }
+        String encryptOldPassword = getEncryptPassword(oldPassword);
+        if (!encryptOldPassword.equals(latestUser.getUserPassword())) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "原密码错误");
+        }
+        User updateUser = new User();
+        updateUser.setId(latestUser.getId());
+        updateUser.setUserPassword(getEncryptPassword(newPassword));
+        boolean result = this.updateById(updateUser);
+        if (!result) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "修改密码失败");
+        }
+        return true;
+    }
+
+    @Override
+    public String uploadUserAvatar(MultipartFile multipartFile, User user) {
+        if (user == null || user.getId() == null) {
+            throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
+        }
+        fileManager.validPicture(multipartFile);
+        String originalFilename = multipartFile.getOriginalFilename();
+        String suffix = FileUtil.getSuffix(originalFilename);
+        String safeSuffix = StrUtil.isBlank(suffix) ? "png" : suffix;
+        String uploadFilename = String.format("%s_%s.%s",
+                DateUtil.formatDate(new Date()), RandomUtil.randomString(12), safeSuffix);
+        String uploadPath = String.format("avatar/%s/%s", user.getId(), uploadFilename);
+        File tempFile = null;
+        try {
+            tempFile = File.createTempFile("avatar_", "." + safeSuffix);
+            multipartFile.transferTo(tempFile);
+            cosManager.putObject(uploadPath, tempFile);
+            return cosClientConfig.getHost() + "/" + uploadPath;
+        } catch (IOException e) {
+            log.error("用户头像上传失败, userId={}", user.getId(), e);
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "头像上传失败");
+        } finally {
+            fileManager.deleteTempFile(tempFile);
+        }
+    }
+
     @Override
     public QueryWrapper<User> getQueryWrapper(UserQueryRequest userQueryRequest) {
         if (userQueryRequest == null) {
