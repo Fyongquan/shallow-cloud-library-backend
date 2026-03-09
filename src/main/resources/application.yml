@@ -24,8 +24,8 @@ spring:
       timeout: 5000
       password: ${spring.data.redis.password}
   # Elasticsearch 配置
-#  elasticsearch:
-#    uris: http://localhost:9201
+  #  elasticsearch:
+  #    uris: http://localhost:9201
   #    username: ${elasticsearch.username}
   #    password: ${elasticsearch.password}
   # 文件上传
