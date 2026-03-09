@@ -134,7 +134,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
             Long oldSpaceId = oldPicture.getSpaceId();
             if (oldSpaceId == null) {
-                if (!oldPicture.getUserId().equals(loginUser.getId()) && !userService.isAdmin(loginUser)) {
+                if (!userService.isAdmin(loginUser)) {
                     throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
                 }
             } else {
@@ -379,7 +379,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 if (loginUser != null) {
                     Long spaceId = picture.getSpaceId();
                     if (spaceId == null) {
-                        if (userService.isAdmin(loginUser) || loginUser.getId().equals(picture.getUserId())) {
+                        if (userService.isAdmin(loginUser)) {
                             permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
                             permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
                         }
@@ -535,7 +535,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
         Long spaceId = picture.getSpaceId();
         if (spaceId == null) {
-            boolean canEdit = userService.isAdmin(loginUser) || loginUser.getId().equals(picture.getUserId());
+            boolean canEdit = userService.isAdmin(loginUser);
             ThrowUtils.throwIf(!canEdit, ErrorCode.NO_AUTH_ERROR);
         } else {
             Space space = spaceService.getById(spaceId);
