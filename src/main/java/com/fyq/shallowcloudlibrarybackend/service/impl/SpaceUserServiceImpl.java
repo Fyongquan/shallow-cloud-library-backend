@@ -111,30 +111,34 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
         if (CollUtil.isEmpty(spaceUserList)) {
             return Collections.emptyList();
         }
-        List<SpaceUserVO> spaceUserVOList = spaceUserList.stream()
-                .map(SpaceUserVO::objToVo)
-                .collect(Collectors.toList());
         Set<Long> userIdSet = spaceUserList.stream().map(SpaceUser::getUserId).collect(Collectors.toSet());
         Set<Long> spaceIdSet = spaceUserList.stream().map(SpaceUser::getSpaceId).collect(Collectors.toSet());
         Map<Long, List<User>> userIdUserMap = userService.listByIds(userIdSet).stream()
                 .collect(Collectors.groupingBy(User::getId));
         Map<Long, List<Space>> spaceIdSpaceMap = spaceService.listByIds(spaceIdSet).stream()
                 .collect(Collectors.groupingBy(Space::getId));
-        spaceUserVOList.forEach(spaceUserVO -> {
-            Long userId = spaceUserVO.getUserId();
-            Long spaceId = spaceUserVO.getSpaceId();
-            User user = null;
-            if (userId != null && userIdUserMap.containsKey(userId)) {
-                user = userIdUserMap.get(userId).get(0);
-            }
-            spaceUserVO.setUser(userService.getUserVO(user));
-            Space space = null;
-            if (spaceId != null && spaceIdSpaceMap.containsKey(spaceId)) {
-                space = spaceIdSpaceMap.get(spaceId).get(0);
-            }
-            spaceUserVO.setSpace(SpaceVO.objToVo(space));
-        });
-        return spaceUserVOList;
+        return spaceUserList.stream()
+                // 已删除的空间不再返回给前端，避免侧边栏残留空菜单项
+                .filter(spaceUser -> {
+                    Long spaceId = spaceUser.getSpaceId();
+                    return spaceId != null
+                            && spaceIdSpaceMap.containsKey(spaceId)
+                            && CollUtil.isNotEmpty(spaceIdSpaceMap.get(spaceId));
+                })
+                .map(spaceUser -> {
+                    SpaceUserVO spaceUserVO = SpaceUserVO.objToVo(spaceUser);
+                    Long userId = spaceUserVO.getUserId();
+                    Long spaceId = spaceUserVO.getSpaceId();
+                    User user = null;
+                    if (userId != null && userIdUserMap.containsKey(userId)) {
+                        user = userIdUserMap.get(userId).get(0);
+                    }
+                    spaceUserVO.setUser(userService.getUserVO(user));
+                    Space space = spaceIdSpaceMap.get(spaceId).get(0);
+                    spaceUserVO.setSpace(SpaceVO.objToVo(space));
+                    return spaceUserVO;
+                })
+                .collect(Collectors.toList());
     }
 
     @Override
