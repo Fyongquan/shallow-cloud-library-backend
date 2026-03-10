@@ -218,7 +218,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             boolean updateSpaceResult = spaceService.updateById(updateSpace);
             ThrowUtils.throwIf(!updateSpaceResult, ErrorCode.OPERATION_ERROR, "更新空间统计失败");
         }
-        return getPictureVO(picture, null);
+        PictureVO pictureVO = getPictureVO(picture, null);
+        pictureVO.setPermissionList(buildPicturePermissionList(picture, loginUser));
+        return pictureVO;
     }
 
     @Override
@@ -371,45 +373,11 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             UserVO userVO = userService.getUserVO(user);
             pictureVO.setUser(userVO);
         }
-        List<String> permissionList = new ArrayList<>();
-        permissionList.add(SpaceUserPermissionConstant.PICTURE_VIEW);
+        List<String> permissionList = buildPicturePermissionList(picture, null);
         if (request != null) {
             try {
                 User loginUser = userService.getLoginUser(request);
-                if (loginUser != null) {
-                    Long spaceId = picture.getSpaceId();
-                    if (spaceId == null) {
-                        if (userService.isAdmin(loginUser)) {
-                            permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
-                            permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
-                        }
-                    } else {
-                        Space space = spaceService.getById(spaceId);
-                        if (space != null) {
-                            if (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
-                                permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
-                                permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
-                                permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
-                            } else if (SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
-                                SpaceUser spaceUser = spaceUserService.lambdaQuery()
-                                        .eq(SpaceUser::getSpaceId, space.getId())
-                                        .eq(SpaceUser::getUserId, loginUser.getId())
-                                        .one();
-                                if (spaceUser != null) {
-                                    String spaceRole = spaceUser.getSpaceRole();
-                                    if (SpaceRoleEnum.ADMIN.getValue().equals(spaceRole)) {
-                                        permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
-                                        permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
-                                        permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
-                                    } else if (SpaceRoleEnum.EDITOR.getValue().equals(spaceRole)) {
-                                        permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
-                                        permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                permissionList = buildPicturePermissionList(picture, loginUser);
             } catch (RuntimeException ignored) {
                 // 未登录时仅返回基础查看权限
             }
@@ -696,6 +664,52 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    private List<String> buildPicturePermissionList(Picture picture, User loginUser) {
+        List<String> permissionList = new ArrayList<>();
+        permissionList.add(SpaceUserPermissionConstant.PICTURE_VIEW);
+        if (picture == null || loginUser == null) {
+            return permissionList;
+        }
+        Long spaceId = picture.getSpaceId();
+        if (spaceId == null) {
+            if (userService.isAdmin(loginUser)) {
+                permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
+                permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
+            }
+            return permissionList;
+        }
+        Space space = spaceService.getById(spaceId);
+        if (space == null) {
+            return permissionList;
+        }
+        if (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
+            permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
+            permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
+            permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
+            return permissionList;
+        }
+        if (!SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
+            return permissionList;
+        }
+        SpaceUser spaceUser = spaceUserService.lambdaQuery()
+                .eq(SpaceUser::getSpaceId, space.getId())
+                .eq(SpaceUser::getUserId, loginUser.getId())
+                .one();
+        if (spaceUser == null) {
+            return permissionList;
+        }
+        String spaceRole = spaceUser.getSpaceRole();
+        if (SpaceRoleEnum.ADMIN.getValue().equals(spaceRole)) {
+            permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
+            permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
+            permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
+        } else if (SpaceRoleEnum.EDITOR.getValue().equals(spaceRole)) {
+            permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
+            permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
+        }
+        return permissionList;
     }
 
     private MultipartFile buildMultipartFileByUrl(String fileUrl, int index) {
