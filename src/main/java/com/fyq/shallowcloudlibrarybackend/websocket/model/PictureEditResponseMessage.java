@@ -4,9 +4,10 @@ import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import lombok.Data;
 
 import java.io.Serializable;
+import java.util.List;
 
 /**
- * 图片协同编辑响应消息
+ * ??????????
  */
 @Data
 public class PictureEditResponseMessage implements Serializable {
@@ -14,24 +15,34 @@ public class PictureEditResponseMessage implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 消息类型
+     * ????
      */
     private String type;
 
     /**
-     * 消息内容
+     * ????
      */
     private String message;
 
     /**
-     * 当前关联用户
+     * ??????
      */
     private UserVO user;
 
     /**
-     * 编辑动作
+     * ????
      */
     private String editAction;
+
+    /**
+     * ????????
+     */
+    private List<UserVO> onlineUsers;
+
+    /**
+     * ?????????
+     */
+    private UserVO editingUser;
 
     public static PictureEditResponseMessage info(UserVO user, String message) {
         PictureEditResponseMessage responseMessage = new PictureEditResponseMessage();
@@ -45,6 +56,14 @@ public class PictureEditResponseMessage implements Serializable {
         PictureEditResponseMessage responseMessage = new PictureEditResponseMessage();
         responseMessage.setType(PictureEditMessageTypeEnum.ERROR.getValue());
         responseMessage.setMessage(message);
+        return responseMessage;
+    }
+
+    public static PictureEditResponseMessage syncStatus(List<UserVO> onlineUsers, UserVO editingUser) {
+        PictureEditResponseMessage responseMessage = new PictureEditResponseMessage();
+        responseMessage.setType(PictureEditMessageTypeEnum.SYNC_STATUS.getValue());
+        responseMessage.setOnlineUsers(onlineUsers);
+        responseMessage.setEditingUser(editingUser);
         return responseMessage;
     }
 

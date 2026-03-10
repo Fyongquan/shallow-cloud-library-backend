@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
+import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import com.fyq.shallowcloudlibrarybackend.websocket.model.PictureEditActionEnum;
 import com.fyq.shallowcloudlibrarybackend.websocket.model.PictureEditMessageTypeEnum;
@@ -19,12 +20,15 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 图片协同编辑 WebSocket 处理器
+ * ?????? WebSocket ???
  */
 @Slf4j
 @Component
@@ -35,12 +39,12 @@ public class PictureEditHandler extends TextWebSocketHandler {
     private final ObjectMapper objectMapper;
 
     /**
-     * key: pictureId, value: 当前正在编辑中的用户 id
+     * key: pictureId, value: ?????????? id
      */
     private final Map<Long, Long> pictureEditingUsers = new ConcurrentHashMap<>();
 
     /**
-     * key: pictureId, value: 当前图片相关的连接会话
+     * key: pictureId, value: ???????????
      */
     private final Map<Long, Set<WebSocketSession>> pictureSessions = new ConcurrentHashMap<>();
 
@@ -53,11 +57,16 @@ public class PictureEditHandler extends TextWebSocketHandler {
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
         User user = getSessionUser(session);
         Long pictureId = getPictureId(session);
-        pictureSessions.putIfAbsent(pictureId, ConcurrentHashMap.newKeySet());
-        pictureSessions.get(pictureId).add(session);
-        broadcastToPicture(pictureId, PictureEditResponseMessage.info(userService.getUserVO(user),
-                String.format("用户 %s 加入协同编辑", user.getUserName())));
-        notifyCurrentEditor(session, pictureId);
+        if (user == null || pictureId == null) {
+            session.close(CloseStatus.BAD_DATA);
+            return;
+        }
+        pictureSessions.computeIfAbsent(pictureId, key -> ConcurrentHashMap.newKeySet()).add(session);
+        broadcastToPicture(pictureId, PictureEditResponseMessage.info(
+                userService.getUserVO(user),
+                String.format("?? %s ??????", user.getUserName())
+        ));
+        syncPictureStatus(pictureId);
     }
 
     @Override
@@ -76,13 +85,16 @@ public class PictureEditHandler extends TextWebSocketHandler {
             handleExitEdit(session);
             return;
         }
-        sendMessage(session, PictureEditResponseMessage.error("不支持的协同消息类型"));
+        sendMessage(session, PictureEditResponseMessage.error("??????????"));
     }
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
         User user = getSessionUser(session);
         Long pictureId = getPictureId(session);
+        if (pictureId == null) {
+            return;
+        }
         boolean released = releaseEditingIfNecessary(user, pictureId);
         Set<WebSocketSession> sessions = pictureSessions.get(pictureId);
         if (CollUtil.isNotEmpty(sessions)) {
@@ -91,12 +103,19 @@ public class PictureEditHandler extends TextWebSocketHandler {
                 pictureSessions.remove(pictureId);
             }
         }
-        if (released) {
-            broadcastToPicture(pictureId, PictureEditResponseMessage.exitEdit(userService.getUserVO(user),
-                    String.format("用户 %s 退出编辑图片", user.getUserName())));
+        if (released && user != null) {
+            broadcastToPicture(pictureId, PictureEditResponseMessage.exitEdit(
+                    userService.getUserVO(user),
+                    String.format("?? %s ??????", user.getUserName())
+            ));
         }
-        broadcastToPicture(pictureId, PictureEditResponseMessage.info(userService.getUserVO(user),
-                String.format("用户 %s 离开协同编辑", user.getUserName())));
+        if (user != null) {
+            broadcastToPicture(pictureId, PictureEditResponseMessage.info(
+                    userService.getUserVO(user),
+                    String.format("?? %s ??????", user.getUserName())
+            ));
+        }
+        syncPictureStatus(pictureId);
     }
 
     private void handleEnterEdit(WebSocketSession session) throws IOException {
@@ -104,13 +123,17 @@ public class PictureEditHandler extends TextWebSocketHandler {
         Long pictureId = getPictureId(session);
         Long editingUserId = pictureEditingUsers.putIfAbsent(pictureId, user.getId());
         if (editingUserId == null || editingUserId.equals(user.getId())) {
-            broadcastToPicture(pictureId, PictureEditResponseMessage.enterEdit(userService.getUserVO(user),
-                    String.format("用户 %s 开始编辑图片", user.getUserName())));
+            broadcastToPicture(pictureId, PictureEditResponseMessage.enterEdit(
+                    userService.getUserVO(user),
+                    String.format("?? %s ??????", user.getUserName())
+            ));
+            syncPictureStatus(pictureId);
             return;
         }
         User editingUser = userService.getById(editingUserId);
-        String userName = editingUser != null ? editingUser.getUserName() : "其他成员";
-        sendMessage(session, PictureEditResponseMessage.error(String.format("当前由 %s 正在编辑，请稍后再试", userName)));
+        String userName = editingUser != null ? editingUser.getUserName() : "????";
+        sendMessage(session, PictureEditResponseMessage.error(String.format("??? %s ??????????", userName)));
+        sendPictureStatus(session, pictureId);
     }
 
     private void handleEditAction(WebSocketSession session, PictureEditRequestMessage requestMessage) throws IOException {
@@ -118,28 +141,39 @@ public class PictureEditHandler extends TextWebSocketHandler {
         Long pictureId = getPictureId(session);
         Long editingUserId = pictureEditingUsers.get(pictureId);
         if (editingUserId == null || !editingUserId.equals(user.getId())) {
-            sendMessage(session, PictureEditResponseMessage.error("当前未进入编辑状态，无法同步编辑操作"));
+            sendMessage(session, PictureEditResponseMessage.error("??????????????????"));
+            sendPictureStatus(session, pictureId);
             return;
         }
         PictureEditActionEnum actionEnum = PictureEditActionEnum.getEnumByValue(requestMessage.getEditAction());
         if (actionEnum == null) {
-            sendMessage(session, PictureEditResponseMessage.error("无效的编辑操作"));
+            sendMessage(session, PictureEditResponseMessage.error("???????"));
             return;
         }
-        broadcastToPicture(pictureId, PictureEditResponseMessage.editAction(userService.getUserVO(user),
-                String.format("%s 执行了%s", user.getUserName(), actionEnum.getText()),
-                actionEnum.getValue()), session);
+        broadcastToPicture(
+                pictureId,
+                PictureEditResponseMessage.editAction(
+                        userService.getUserVO(user),
+                        String.format("%s ?? %s", user.getUserName(), actionEnum.getText()),
+                        actionEnum.getValue()
+                ),
+                session
+        );
     }
 
     private void handleExitEdit(WebSocketSession session) throws IOException {
         User user = getSessionUser(session);
         Long pictureId = getPictureId(session);
         if (releaseEditingIfNecessary(user, pictureId)) {
-            broadcastToPicture(pictureId, PictureEditResponseMessage.exitEdit(userService.getUserVO(user),
-                    String.format("用户 %s 退出编辑图片", user.getUserName())));
+            broadcastToPicture(pictureId, PictureEditResponseMessage.exitEdit(
+                    userService.getUserVO(user),
+                    String.format("?? %s ??????", user.getUserName())
+            ));
+            syncPictureStatus(pictureId);
             return;
         }
-        sendMessage(session, PictureEditResponseMessage.error("当前用户不在编辑状态"));
+        sendMessage(session, PictureEditResponseMessage.error("??????????"));
+        sendPictureStatus(session, pictureId);
     }
 
     private boolean releaseEditingIfNecessary(User user, Long pictureId) {
@@ -154,18 +188,52 @@ public class PictureEditHandler extends TextWebSocketHandler {
         return false;
     }
 
-    private void notifyCurrentEditor(WebSocketSession session, Long pictureId) throws IOException {
+    private void syncPictureStatus(Long pictureId) throws IOException {
+        if (pictureId == null) {
+            return;
+        }
+        List<UserVO> onlineUsers = listOnlineUsers(pictureId);
+        UserVO editingUser = getEditingUserVO(pictureId);
+        broadcastToPicture(pictureId, PictureEditResponseMessage.syncStatus(onlineUsers, editingUser));
+    }
+
+    private void sendPictureStatus(WebSocketSession session, Long pictureId) throws IOException {
+        if (pictureId == null) {
+            return;
+        }
+        List<UserVO> onlineUsers = listOnlineUsers(pictureId);
+        UserVO editingUser = getEditingUserVO(pictureId);
+        sendMessage(session, PictureEditResponseMessage.syncStatus(onlineUsers, editingUser));
+    }
+
+    private List<UserVO> listOnlineUsers(Long pictureId) {
+        Set<WebSocketSession> sessions = pictureSessions.get(pictureId);
+        if (CollUtil.isEmpty(sessions)) {
+            return new ArrayList<>();
+        }
+        Map<String, UserVO> userMap = new LinkedHashMap<>();
+        for (WebSocketSession webSocketSession : sessions) {
+            User user = getSessionUser(webSocketSession);
+            if (user == null) {
+                continue;
+            }
+            UserVO userVO = userService.getUserVO(user);
+            userMap.put(String.valueOf(userVO.getId()), userVO);
+        }
+        return new ArrayList<>(userMap.values());
+    }
+
+    private UserVO getEditingUserVO(Long pictureId) {
         Long editingUserId = pictureEditingUsers.get(pictureId);
         if (editingUserId == null) {
-            return;
+            return null;
         }
         User editingUser = userService.getById(editingUserId);
         if (editingUser == null) {
             pictureEditingUsers.remove(pictureId);
-            return;
+            return null;
         }
-        sendMessage(session, PictureEditResponseMessage.enterEdit(userService.getUserVO(editingUser),
-                String.format("用户 %s 正在编辑当前图片", editingUser.getUserName())));
+        return userService.getUserVO(editingUser);
     }
 
     private void broadcastToPicture(Long pictureId, PictureEditResponseMessage responseMessage,

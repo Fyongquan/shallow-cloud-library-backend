@@ -1,15 +1,16 @@
 package com.fyq.shallowcloudlibrarybackend.websocket.model;
 
 /**
- * 图片编辑消息类型
+ * ????????
  */
 public enum PictureEditMessageTypeEnum {
 
-    INFO("发送通知", "INFO"),
-    ERROR("发送错误", "ERROR"),
-    ENTER_EDIT("进入编辑状态", "ENTER_EDIT"),
-    EXIT_EDIT("退出编辑状态", "EXIT_EDIT"),
-    EDIT_ACTION("执行编辑操作", "EDIT_ACTION");
+    INFO("????", "INFO"),
+    ERROR("????", "ERROR"),
+    SYNC_STATUS("??????", "SYNC_STATUS"),
+    ENTER_EDIT("??????", "ENTER_EDIT"),
+    EXIT_EDIT("??????", "EXIT_EDIT"),
+    EDIT_ACTION("??????", "EDIT_ACTION");
 
     private final String text;
 
