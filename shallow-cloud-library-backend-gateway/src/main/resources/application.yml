@@ -1,4 +1,4 @@
-spring:
+﻿spring:
   application:
     name: shallow-cloud-library-backend-gateway
   main:
@@ -6,19 +6,7 @@ spring:
   session:
     store-type: redis
     timeout: 2592000
-  data:
-    redis:
-      database: 1
-      host: localhost
-      port: 6380
-      timeout: 5000
-      password: ${spring.data.redis.password}
   cloud:
-    nacos:
-      discovery:
-        server-addr: 127.0.0.1:8848
-        username: nacos
-        password: nacos
     gateway:
       routes:
         - id: shallow-cloud-library-backend-user-service
