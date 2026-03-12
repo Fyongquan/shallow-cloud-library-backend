@@ -3,15 +3,16 @@ package com.fyq.shallowcloudlibrarybackend.websocket;
 import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.StrUtil;
 import com.fyq.shallowcloudlibrarybackend.constant.SpaceUserPermissionConstant;
+import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceTypeEnum;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
-import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
-import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.fyq.shallowcloudlibrarybackendserviceclient.model.SpacePermissionCheckRequest;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.SpaceFeignClient;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
@@ -28,16 +29,13 @@ import java.util.Map;
 @Component
 public class WsHandshakeInterceptor implements HandshakeInterceptor {
 
-    private final UserService userService;
-
     private final PictureService pictureService;
 
-    private final SpaceService spaceService;
+    private final SpaceFeignClient spaceFeignClient;
 
-    public WsHandshakeInterceptor(UserService userService, PictureService pictureService, SpaceService spaceService) {
-        this.userService = userService;
+    public WsHandshakeInterceptor(PictureService pictureService, SpaceFeignClient spaceFeignClient) {
         this.pictureService = pictureService;
-        this.spaceService = spaceService;
+        this.spaceFeignClient = spaceFeignClient;
     }
 
     @Override
@@ -60,7 +58,7 @@ public class WsHandshakeInterceptor implements HandshakeInterceptor {
             return false;
         }
         try {
-            User loginUser = userService.getLoginUser(httpServletRequest);
+            User loginUser = getLoginUser(httpServletRequest);
             Picture picture = pictureService.getById(pictureId);
             if (ObjUtil.isEmpty(picture)) {
                 log.warn("WebSocket 握手失败，图片不存在: {}", pictureId);
@@ -71,12 +69,12 @@ public class WsHandshakeInterceptor implements HandshakeInterceptor {
                 log.warn("WebSocket 握手失败，图片不属于团队空间: {}", pictureId);
                 return false;
             }
-            Space space = spaceService.getById(spaceId);
+            Space space = spaceFeignClient.getById(spaceId);
             if (ObjUtil.isEmpty(space) || !SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
                 log.warn("WebSocket 握手失败，图片不属于团队空间: {}", pictureId);
                 return false;
             }
-            if (!spaceService.hasPermission(loginUser, space, SpaceUserPermissionConstant.PICTURE_EDIT)) {
+            if (!hasSpacePermission(loginUser, spaceId, SpaceUserPermissionConstant.PICTURE_EDIT)) {
                 log.warn("WebSocket 握手失败，用户无图片编辑权限: userId={}, pictureId={}", loginUser.getId(), pictureId);
                 return false;
             }
@@ -93,5 +91,22 @@ public class WsHandshakeInterceptor implements HandshakeInterceptor {
     @Override
     public void afterHandshake(ServerHttpRequest request, ServerHttpResponse response, WebSocketHandler wsHandler,
                                Exception exception) {
+    }
+
+    private User getLoginUser(HttpServletRequest request) {
+        Object loginUserObj = request.getSession().getAttribute(UserConstant.USER_LOGIN_STATE);
+        if (loginUserObj instanceof User loginUser) {
+            return loginUser;
+        }
+        return null;
+    }
+
+    private boolean hasSpacePermission(User loginUser, Long spaceId, String permission) {
+        SpacePermissionCheckRequest request = new SpacePermissionCheckRequest();
+        request.setUserId(loginUser.getId());
+        request.setUserRole(loginUser.getUserRole());
+        request.setSpaceId(spaceId);
+        request.setPermission(permission);
+        return Boolean.TRUE.equals(spaceFeignClient.hasPermission(request));
     }
 }

@@ -18,6 +18,7 @@ import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.Text2ImageTaskReque
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.Text2ImageTaskResponse;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.constant.SpaceUserPermissionConstant;
+import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.manager.FileManager;
@@ -32,21 +33,20 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatch
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
-import com.fyq.shallowcloudlibrarybackend.model.entity.SpaceUser;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.enums.PictureReviewStatusEnum;
-import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceRoleEnum;
-import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceTypeEnum;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureShareVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
-import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
-import com.fyq.shallowcloudlibrarybackend.service.SpaceUserService;
-import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import com.fyq.shallowcloudlibrarybackend.utils.ByteArrayMultipartFile;
 import com.fyq.shallowcloudlibrarybackend.utils.ColorSimilarUtils;
 import com.fyq.shallowcloudlibrarybackend.utils.PictureShareUtils;
+import org.fyq.shallowcloudlibrarybackendserviceclient.model.SpacePermissionCheckRequest;
+import org.fyq.shallowcloudlibrarybackendserviceclient.model.SpacePermissionListRequest;
+import org.fyq.shallowcloudlibrarybackendserviceclient.model.SpaceStatsUpdateRequest;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.SpaceFeignClient;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.UserFeignClient;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -80,9 +80,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     private static final int MAX_SHARE_EXPIRE_DAYS = 30;
 
     private final FileManager fileManager;
-    private final UserService userService;
-    private final SpaceService spaceService;
-    private final SpaceUserService spaceUserService;
+    private final UserFeignClient userFeignClient;
+    private final SpaceFeignClient spaceFeignClient;
     private final AliYunAiApi aliYunAiApi;
 
     @Value("${picture.share.secret:shallow-cloud-library-share-secret}")
@@ -91,12 +90,11 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     @Value("${picture.share.defaultExpireDays:7}")
     private Integer defaultShareExpireDays;
 
-    public PictureServiceImpl(FileManager fileManager, UserService userService, SpaceService spaceService,
-                              SpaceUserService spaceUserService, AliYunAiApi aliYunAiApi) {
+    public PictureServiceImpl(FileManager fileManager, UserFeignClient userFeignClient,
+                              SpaceFeignClient spaceFeignClient, AliYunAiApi aliYunAiApi) {
         this.fileManager = fileManager;
-        this.userService = userService;
-        this.spaceService = spaceService;
-        this.spaceUserService = spaceUserService;
+        this.userFeignClient = userFeignClient;
+        this.spaceFeignClient = spaceFeignClient;
         this.aliYunAiApi = aliYunAiApi;
     }
 
@@ -134,13 +132,13 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
             Long oldSpaceId = oldPicture.getSpaceId();
             if (oldSpaceId == null) {
-                if (!userService.isAdmin(loginUser)) {
+                if (!isAdmin(loginUser)) {
                     throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
                 }
             } else {
-                Space oldSpace = spaceService.getById(oldSpaceId);
+                Space oldSpace = getSpaceById(oldSpaceId);
                 ThrowUtils.throwIf(oldSpace == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-                ThrowUtils.throwIf(!spaceService.hasPermission(loginUser, oldSpace,
+                ThrowUtils.throwIf(!hasSpacePermission(loginUser, oldSpaceId,
                         SpaceUserPermissionConstant.PICTURE_EDIT), ErrorCode.NO_AUTH_ERROR);
             }
             if (spaceId == null) {
@@ -151,12 +149,12 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         Space space = null;
         if (spaceId != null) {
-            space = spaceService.getById(spaceId);
+            space = getSpaceById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
             String needPermission = pictureId == null
                     ? SpaceUserPermissionConstant.PICTURE_UPLOAD
                     : SpaceUserPermissionConstant.PICTURE_EDIT;
-            ThrowUtils.throwIf(!spaceService.hasPermission(loginUser, space, needPermission),
+            ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, needPermission),
                     ErrorCode.NO_AUTH_ERROR);
             long currentTotalSize = Optional.ofNullable(space.getTotalSize()).orElse(0L);
             long currentTotalCount = Optional.ofNullable(space.getTotalCount()).orElse(0L);
@@ -211,11 +209,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             if (oldPicture == null || !spaceId.equals(oldPicture.getSpaceId())) {
                 totalCount++;
             }
-            Space updateSpace = new Space();
-            updateSpace.setId(spaceId);
-            updateSpace.setTotalSize(totalSize);
-            updateSpace.setTotalCount(totalCount);
-            boolean updateSpaceResult = spaceService.updateById(updateSpace);
+            boolean updateSpaceResult = updateSpaceStats(spaceId, totalSize, totalCount);
             ThrowUtils.throwIf(!updateSpaceResult, ErrorCode.OPERATION_ERROR, "更新空间统计失败");
         }
         PictureVO pictureVO = getPictureVO(picture, null);
@@ -369,14 +363,14 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         // 关联查询用户信息
         Long userId = picture.getUserId();
         if (userId != null && userId > 0) {
-            User user = userService.getById(userId);
-            UserVO userVO = userService.getUserVO(user);
+            User user = userFeignClient.getById(userId);
+            UserVO userVO = userFeignClient.getUserVO(user);
             pictureVO.setUser(userVO);
         }
         List<String> permissionList = buildPicturePermissionList(picture, null);
         if (request != null) {
             try {
-                User loginUser = userService.getLoginUser(request);
+                User loginUser = userFeignClient.getLoginUser(request);
                 permissionList = buildPicturePermissionList(picture, loginUser);
             } catch (RuntimeException ignored) {
                 // 未登录时仅返回基础查看权限
@@ -407,7 +401,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         List<PictureVO> pictureVOList = pictureList.stream().map(PictureVO::objToVo).collect(Collectors.toList());
         // 1. 关联查询用户信息
         Set<Long> userIdSet = pictureList.stream().map(Picture::getUserId).collect(Collectors.toSet());
-        Map<Long, List<User>> userIdUserListMap = userService.listByIds(userIdSet).stream()
+        Map<Long, List<User>> userIdUserListMap = userFeignClient.listByIds(userIdSet).stream()
                 .collect(Collectors.groupingBy(User::getId));
         // 2. 填充信息
         pictureVOList.forEach(pictureVO -> {
@@ -416,7 +410,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             if (userIdUserListMap.containsKey(userId)) {
                 user = userIdUserListMap.get(userId).get(0);
             }
-            pictureVO.setUser(userService.getUserVO(user));
+            pictureVO.setUser(userFeignClient.getUserVO(user));
         });
         pictureVOPage.setRecords(pictureVOList);
         return pictureVOPage;
@@ -433,9 +427,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     public List<PictureVO> searchPictureByColor(Long spaceId, String picColor, User loginUser) {
         ThrowUtils.throwIf(spaceId == null || StrUtil.isBlank(picColor), ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
-        Space space = spaceService.getById(spaceId);
+        Space space = getSpaceById(spaceId);
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-        ThrowUtils.throwIf(!spaceService.hasPermission(loginUser, space, SpaceUserPermissionConstant.PICTURE_EDIT),
+        ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, SpaceUserPermissionConstant.PICTURE_EDIT),
                 ErrorCode.NO_AUTH_ERROR);
         List<Picture> pictureList = this.lambdaQuery()
                 .eq(Picture::getSpaceId, spaceId)
@@ -464,9 +458,10 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         ThrowUtils.throwIf(CollUtil.isEmpty(pictureIdList), ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(spaceId == null, ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
-        Space space = spaceService.getById(spaceId);
+        Space space = getSpaceById(spaceId);
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-        spaceService.checkSpaceAuth(loginUser, space);
+        ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, SpaceUserPermissionConstant.PICTURE_VIEW),
+                ErrorCode.NO_AUTH_ERROR);
         List<Picture> pictureList = this.lambdaQuery()
                 .in(Picture::getId, pictureIdList)
                 .eq(Picture::getSpaceId, spaceId)
@@ -503,12 +498,12 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
         Long spaceId = picture.getSpaceId();
         if (spaceId == null) {
-            boolean canEdit = userService.isAdmin(loginUser);
+            boolean canEdit = isAdmin(loginUser);
             ThrowUtils.throwIf(!canEdit, ErrorCode.NO_AUTH_ERROR);
         } else {
-            Space space = spaceService.getById(spaceId);
+            Space space = getSpaceById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-            ThrowUtils.throwIf(!spaceService.hasPermission(loginUser, space, SpaceUserPermissionConstant.PICTURE_EDIT),
+            ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, SpaceUserPermissionConstant.PICTURE_EDIT),
                     ErrorCode.NO_AUTH_ERROR);
         }
         CreateOutPaintingTaskRequest request = new CreateOutPaintingTaskRequest();
@@ -566,9 +561,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             ThrowUtils.throwIf(!PictureReviewStatusEnum.PASS.getValue().equals(picture.getReviewStatus()),
                     ErrorCode.OPERATION_ERROR, "待审核图片不支持分享");
         } else {
-            Space space = spaceService.getById(spaceId);
+            Space space = getSpaceById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-            ThrowUtils.throwIf(!spaceService.hasPermission(loginUser, space, SpaceUserPermissionConstant.PICTURE_VIEW),
+            ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, SpaceUserPermissionConstant.PICTURE_VIEW),
                     ErrorCode.NO_AUTH_ERROR);
         }
 
@@ -593,7 +588,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     @Override
     public void doPictureReview(PictureReviewRequest pictureReviewRequest, User loginUser) {
         ThrowUtils.throwIf(pictureReviewRequest == null, ErrorCode.PARAMS_ERROR);
-        ThrowUtils.throwIf(loginUser == null || !userService.isAdmin(loginUser), ErrorCode.NO_AUTH_ERROR);
+        ThrowUtils.throwIf(loginUser == null || !isAdmin(loginUser), ErrorCode.NO_AUTH_ERROR);
         Long id = pictureReviewRequest.getId();
         Integer reviewStatus = pictureReviewRequest.getReviewStatus();
         PictureReviewStatusEnum reviewStatusEnum = PictureReviewStatusEnum.getEnumByValue(reviewStatus);
@@ -616,7 +611,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     public void fillReviewParams(Picture picture, User loginUser) {
         ThrowUtils.throwIf(picture == null, ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
-        if (userService.isAdmin(loginUser)) {
+        if (isAdmin(loginUser)) {
             picture.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
             picture.setReviewerId(loginUser.getId());
             picture.setReviewMessage("管理员自动通过");
@@ -674,42 +669,51 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         Long spaceId = picture.getSpaceId();
         if (spaceId == null) {
-            if (userService.isAdmin(loginUser)) {
+            if (isAdmin(loginUser)) {
                 permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
                 permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
             }
             return permissionList;
         }
-        Space space = spaceService.getById(spaceId);
+        Space space = getSpaceById(spaceId);
         if (space == null) {
             return permissionList;
         }
-        if (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
-            permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
-            permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
-            permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
-            return permissionList;
-        }
-        if (!SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
-            return permissionList;
-        }
-        SpaceUser spaceUser = spaceUserService.lambdaQuery()
-                .eq(SpaceUser::getSpaceId, space.getId())
-                .eq(SpaceUser::getUserId, loginUser.getId())
-                .one();
-        if (spaceUser == null) {
-            return permissionList;
-        }
-        String spaceRole = spaceUser.getSpaceRole();
-        if (SpaceRoleEnum.ADMIN.getValue().equals(spaceRole)) {
-            permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
-            permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
-            permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
-        } else if (SpaceRoleEnum.EDITOR.getValue().equals(spaceRole)) {
-            permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
-            permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
-        }
-        return permissionList;
+        return getSpacePermissionList(loginUser, spaceId);
+    }
+
+    private boolean isAdmin(User loginUser) {
+        return loginUser != null && UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole());
+    }
+
+    private Space getSpaceById(Long spaceId) {
+        return spaceFeignClient.getById(spaceId);
+    }
+
+    private boolean hasSpacePermission(User loginUser, Long spaceId, String permission) {
+        SpacePermissionCheckRequest request = new SpacePermissionCheckRequest();
+        request.setUserId(loginUser.getId());
+        request.setUserRole(loginUser.getUserRole());
+        request.setSpaceId(spaceId);
+        request.setPermission(permission);
+        return Boolean.TRUE.equals(spaceFeignClient.hasPermission(request));
+    }
+
+    private List<String> getSpacePermissionList(User loginUser, Long spaceId) {
+        SpacePermissionListRequest request = new SpacePermissionListRequest();
+        request.setUserId(loginUser.getId());
+        request.setUserRole(loginUser.getUserRole());
+        request.setSpaceId(spaceId);
+        List<String> permissionList = spaceFeignClient.getPermissionList(request);
+        return CollUtil.isEmpty(permissionList) ? List.of(SpaceUserPermissionConstant.PICTURE_VIEW) : permissionList;
+    }
+
+    private boolean updateSpaceStats(Long spaceId, Long totalSize, Long totalCount) {
+        SpaceStatsUpdateRequest request = new SpaceStatsUpdateRequest();
+        request.setSpaceId(spaceId);
+        request.setTotalSize(totalSize);
+        request.setTotalCount(totalCount);
+        return Boolean.TRUE.equals(spaceFeignClient.updateStats(request));
     }
 
     private MultipartFile buildMultipartFileByUrl(String fileUrl, int index) {

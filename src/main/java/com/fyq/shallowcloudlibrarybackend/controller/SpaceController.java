@@ -19,12 +19,12 @@ import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.enums.SpaceLevelEnum;
 import com.fyq.shallowcloudlibrarybackend.model.vo.SpaceVO;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
-import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletRequest;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.UserFeignClient;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -43,19 +43,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/space")
 public class SpaceController {
 
-    private final UserService userService;
+    private final UserFeignClient userFeignClient;
 
     private final SpaceService spaceService;
 
-    public SpaceController(UserService userService, SpaceService spaceService) {
-        this.userService = userService;
+    public SpaceController(UserFeignClient userFeignClient, SpaceService spaceService) {
+        this.userFeignClient = userFeignClient;
         this.spaceService = spaceService;
     }
 
     @PostMapping("/add")
     public BaseResponse<Long> addSpace(@RequestBody SpaceAddRequest spaceAddRequest, HttpServletRequest request) {
         ThrowUtils.throwIf(spaceAddRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         long newSpaceId = spaceService.addSpace(spaceAddRequest, loginUser);
         return ResultUtils.success(newSpaceId);
     }
@@ -65,7 +65,7 @@ public class SpaceController {
         if (deleteRequest == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         Space oldSpace = spaceService.getById(deleteRequest.getId());
         ThrowUtils.throwIf(oldSpace == null, ErrorCode.NOT_FOUND_ERROR);
         spaceService.checkSpaceAuth(loginUser, oldSpace);
@@ -105,7 +105,7 @@ public class SpaceController {
         ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
         Space space = spaceService.getById(id);
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         spaceService.checkSpaceAuth(loginUser, space);
         return ResultUtils.success(spaceService.getSpaceVO(space, request));
     }
@@ -128,8 +128,8 @@ public class SpaceController {
         long current = spaceQueryRequest.getCurrent();
         long size = spaceQueryRequest.getPageSize();
         ThrowUtils.throwIf(size > 20, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
-        if (!userService.isAdmin(loginUser)) {
+        User loginUser = userFeignClient.getLoginUser(request);
+        if (!UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole())) {
             Long userId = spaceQueryRequest.getUserId();
             if (userId == null) {
                 spaceQueryRequest.setUserId(loginUser.getId());
@@ -151,7 +151,7 @@ public class SpaceController {
         BeanUtils.copyProperties(spaceEditRequest, space);
         space.setEditTime(new Date());
         spaceService.validSpace(space, false);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         Space oldSpace = spaceService.getById(spaceEditRequest.getId());
         ThrowUtils.throwIf(oldSpace == null, ErrorCode.NOT_FOUND_ERROR);
         spaceService.checkSpaceAuth(loginUser, oldSpace);

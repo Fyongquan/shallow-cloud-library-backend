@@ -39,8 +39,10 @@ import com.fyq.shallowcloudlibrarybackend.model.vo.PictureShareVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureTagCategory;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureVO;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
-import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
-import com.fyq.shallowcloudlibrarybackend.service.UserService;
+import org.fyq.shallowcloudlibrarybackendserviceclient.model.SpacePermissionCheckRequest;
+import org.fyq.shallowcloudlibrarybackendserviceclient.model.SpaceStatsUpdateRequest;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.SpaceFeignClient;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.UserFeignClient;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -64,15 +66,15 @@ import java.util.List;
 public class PictureController {
 
     private final PictureService pictureService;
-    private final UserService userService;
-    private final SpaceService spaceService;
+    private final UserFeignClient userFeignClient;
+    private final SpaceFeignClient spaceFeignClient;
     private final AliYunAiApi aliYunAiApi;
 
-    public PictureController(PictureService pictureService, UserService userService, SpaceService spaceService,
+    public PictureController(PictureService pictureService, UserFeignClient userFeignClient, SpaceFeignClient spaceFeignClient,
                              AliYunAiApi aliYunAiApi) {
         this.pictureService = pictureService;
-        this.userService = userService;
-        this.spaceService = spaceService;
+        this.userFeignClient = userFeignClient;
+        this.spaceFeignClient = spaceFeignClient;
         this.aliYunAiApi = aliYunAiApi;
     }
 
@@ -80,7 +82,7 @@ public class PictureController {
     public BaseResponse<PictureVO> uploadPicture(@RequestPart("file") MultipartFile multipartFile,
                                                  PictureUploadRequest pictureUploadRequest,
                                                  HttpServletRequest request) {
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         PictureVO pictureVO = pictureService.uploadPicture(multipartFile, pictureUploadRequest, loginUser);
         return ResultUtils.success(pictureVO);
     }
@@ -90,7 +92,7 @@ public class PictureController {
                                                       HttpServletRequest request) {
         ThrowUtils.throwIf(pictureUploadRequest == null || StrUtil.isBlank(pictureUploadRequest.getFileUrl()),
                 ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         PictureVO pictureVO = pictureService.uploadPicture(
                 pictureUploadRequest.getFileUrl(), pictureUploadRequest, loginUser);
         return ResultUtils.success(pictureVO);
@@ -101,7 +103,7 @@ public class PictureController {
     public BaseResponse<Integer> uploadPictureByBatch(@RequestBody PictureUploadByBatchRequest pictureUploadByBatchRequest,
                                                       HttpServletRequest request) {
         ThrowUtils.throwIf(pictureUploadByBatchRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         Integer uploadCount = pictureService.uploadPictureByBatch(pictureUploadByBatchRequest, loginUser);
         return ResultUtils.success(uploadCount);
     }
@@ -111,7 +113,7 @@ public class PictureController {
         if (deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0) {
             return ResultUtils.error(ErrorCode.PARAMS_ERROR);
         }
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         long id = deleteRequest.getId();
         Picture oldPicture = pictureService.getById(id);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
@@ -120,13 +122,13 @@ public class PictureController {
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         Long spaceId = oldPicture.getSpaceId();
         if (spaceId != null) {
-            Space space = spaceService.getById(spaceId);
+            Space space = getSpaceById(spaceId);
             if (space != null) {
-                Space updateSpace = new Space();
-                updateSpace.setId(spaceId);
-                updateSpace.setTotalCount(Math.max(0L, safeLong(space.getTotalCount()) - 1));
-                updateSpace.setTotalSize(Math.max(0L, safeLong(space.getTotalSize()) - safeLong(oldPicture.getPicSize())));
-                boolean updateSpaceResult = spaceService.updateById(updateSpace);
+                boolean updateSpaceResult = updateSpaceStats(
+                        spaceId,
+                        Math.max(0L, safeLong(space.getTotalSize()) - safeLong(oldPicture.getPicSize())),
+                        Math.max(0L, safeLong(space.getTotalCount()) - 1)
+                );
                 ThrowUtils.throwIf(!updateSpaceResult, ErrorCode.OPERATION_ERROR);
             }
         }
@@ -172,10 +174,11 @@ public class PictureController {
         boolean canViewByShareCode = pictureService.verifyPictureShareCode(picture, shareCode);
         if (spaceId != null) {
             if (!canViewByShareCode) {
-                User loginUser = userService.getLoginUser(request);
-                Space space = spaceService.getById(spaceId);
+                User loginUser = userFeignClient.getLoginUser(request);
+                Space space = getSpaceById(spaceId);
                 ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-                spaceService.checkSpaceAuth(loginUser, space);
+                ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, SpaceUserPermissionConstant.PICTURE_VIEW),
+                        ErrorCode.NO_AUTH_ERROR);
             }
         } else {
             checkPublicPictureVisible(picture, request);
@@ -205,10 +208,11 @@ public class PictureController {
             pictureQueryRequest.setNullSpaceId(true);
             pictureQueryRequest.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
         } else {
-            User loginUser = userService.getLoginUser(request);
-            Space space = spaceService.getById(spaceId);
+            User loginUser = userFeignClient.getLoginUser(request);
+            Space space = getSpaceById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-            spaceService.checkSpaceAuth(loginUser, space);
+            ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, SpaceUserPermissionConstant.PICTURE_VIEW),
+                    ErrorCode.NO_AUTH_ERROR);
         }
         Page<Picture> picturePage = pictureService.page(new Page<>(current, size),
                 pictureService.getQueryWrapper(pictureQueryRequest));
@@ -223,7 +227,7 @@ public class PictureController {
         long current = pictureQueryRequest.getCurrent();
         long size = pictureQueryRequest.getPageSize();
         ThrowUtils.throwIf(size > 20, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         pictureQueryRequest.setUserId(loginUser.getId());
         Page<Picture> picturePage = pictureService.page(new Page<>(current, size),
                 pictureService.getQueryWrapper(pictureQueryRequest));
@@ -242,7 +246,7 @@ public class PictureController {
         picture.setTags(JSONUtil.toJsonStr(pictureEditRequest.getTags()));
         picture.setEditTime(new Date());
         pictureService.validPicture(picture);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         long id = pictureEditRequest.getId();
         Picture oldPicture = pictureService.getById(id);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
@@ -258,7 +262,7 @@ public class PictureController {
     public BaseResponse<Boolean> doPictureReview(@RequestBody PictureReviewRequest pictureReviewRequest,
                                                  HttpServletRequest request) {
         ThrowUtils.throwIf(pictureReviewRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         pictureService.doPictureReview(pictureReviewRequest, loginUser);
         return ResultUtils.success(true);
     }
@@ -267,7 +271,7 @@ public class PictureController {
     public BaseResponse<List<PictureVO>> searchPictureByColor(@RequestBody SearchPictureByColorRequest requestBody,
                                                               HttpServletRequest request) {
         ThrowUtils.throwIf(requestBody == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         List<PictureVO> pictureVOList = pictureService.searchPictureByColor(
                 requestBody.getSpaceId(),
                 requestBody.getPicColor(),
@@ -280,7 +284,7 @@ public class PictureController {
     public BaseResponse<Boolean> editPictureByBatch(@RequestBody PictureEditByBatchRequest pictureEditByBatchRequest,
                                                     HttpServletRequest request) {
         ThrowUtils.throwIf(pictureEditByBatchRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         pictureService.editPictureByBatch(pictureEditByBatchRequest, loginUser);
         return ResultUtils.success(true);
     }
@@ -291,7 +295,7 @@ public class PictureController {
             HttpServletRequest request) {
         ThrowUtils.throwIf(createPictureOutPaintingTaskRequest == null
                 || createPictureOutPaintingTaskRequest.getPictureId() == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         CreateOutPaintingTaskResponse response = pictureService.createPictureOutPaintingTask(
                 createPictureOutPaintingTaskRequest, loginUser);
         return ResultUtils.success(response);
@@ -310,7 +314,7 @@ public class PictureController {
         ThrowUtils.throwIf(text2ImageTaskRequest == null || text2ImageTaskRequest.getInput() == null
                         || StrUtil.isBlank(text2ImageTaskRequest.getInput().getPrompt()),
                 ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         Text2ImageTaskResponse response = pictureService.createText2ImageTask(text2ImageTaskRequest, loginUser);
         return ResultUtils.success(response);
     }
@@ -319,7 +323,7 @@ public class PictureController {
     public BaseResponse<GetText2ImageTaskResponse> getText2ImageTask(@RequestParam("taskId") String taskId,
                                                                      HttpServletRequest request) {
         ThrowUtils.throwIf(StrUtil.isBlank(taskId), ErrorCode.PARAMS_ERROR);
-        userService.getLoginUser(request);
+        userFeignClient.getLoginUser(request);
         GetText2ImageTaskResponse response = aliYunAiApi.getText2ImageTask(taskId);
         return ResultUtils.success(response);
     }
@@ -328,7 +332,7 @@ public class PictureController {
     public BaseResponse<PictureShareVO> createPictureShare(@RequestBody PictureShareRequest pictureShareRequest,
                                                            HttpServletRequest request) {
         ThrowUtils.throwIf(pictureShareRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         PictureShareVO pictureShareVO = pictureService.createPictureShare(pictureShareRequest, loginUser);
         return ResultUtils.success(pictureShareVO);
     }
@@ -344,10 +348,11 @@ public class PictureController {
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR);
         Long spaceId = picture.getSpaceId();
         if (spaceId != null) {
-            User loginUser = userService.getLoginUser(request);
-            Space space = spaceService.getById(spaceId);
+            User loginUser = userFeignClient.getLoginUser(request);
+            Space space = getSpaceById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-            spaceService.checkSpaceAuth(loginUser, space);
+            ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, SpaceUserPermissionConstant.PICTURE_VIEW),
+                    ErrorCode.NO_AUTH_ERROR);
         } else {
             checkPublicPictureVisible(picture, request);
         }
@@ -368,14 +373,35 @@ public class PictureController {
     private void checkPicturePermission(User loginUser, Picture picture, String needPermission) {
         Long spaceId = picture.getSpaceId();
         if (spaceId != null) {
-            Space space = spaceService.getById(spaceId);
+            Space space = getSpaceById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-            ThrowUtils.throwIf(!spaceService.hasPermission(loginUser, space, needPermission), ErrorCode.NO_AUTH_ERROR);
+            ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, needPermission), ErrorCode.NO_AUTH_ERROR);
             return;
         }
-        if (!userService.isAdmin(loginUser)) {
+        if (!UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole())) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
         }
+    }
+
+    private Space getSpaceById(Long spaceId) {
+        return spaceFeignClient.getById(spaceId);
+    }
+
+    private boolean hasSpacePermission(User loginUser, Long spaceId, String permission) {
+        SpacePermissionCheckRequest request = new SpacePermissionCheckRequest();
+        request.setUserId(loginUser.getId());
+        request.setUserRole(loginUser.getUserRole());
+        request.setSpaceId(spaceId);
+        request.setPermission(permission);
+        return Boolean.TRUE.equals(spaceFeignClient.hasPermission(request));
+    }
+
+    private boolean updateSpaceStats(Long spaceId, Long totalSize, Long totalCount) {
+        SpaceStatsUpdateRequest request = new SpaceStatsUpdateRequest();
+        request.setSpaceId(spaceId);
+        request.setTotalSize(totalSize);
+        request.setTotalCount(totalCount);
+        return Boolean.TRUE.equals(spaceFeignClient.updateStats(request));
     }
 
     private long safeLong(Long value) {
@@ -387,8 +413,8 @@ public class PictureController {
             return;
         }
         try {
-            User loginUser = userService.getLoginUser(request);
-            boolean canView = userService.isAdmin(loginUser) || loginUser.getId().equals(picture.getUserId());
+            User loginUser = userFeignClient.getLoginUser(request);
+            boolean canView = UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole()) || loginUser.getId().equals(picture.getUserId());
             ThrowUtils.throwIf(!canView, ErrorCode.NO_AUTH_ERROR);
         } catch (RuntimeException e) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR);

@@ -1,0 +1,60 @@
+spring:
+  application:
+    name: shallow-cloud-library-backend-gateway
+  main:
+    web-application-type: reactive
+  session:
+    store-type: redis
+    timeout: 2592000
+  data:
+    redis:
+      database: 1
+      host: localhost
+      port: 6380
+      timeout: 5000
+      password: ${spring.data.redis.password}
+  cloud:
+    nacos:
+      discovery:
+        server-addr: 127.0.0.1:8848
+    gateway:
+      routes:
+        - id: shallow-cloud-library-backend-user-service
+          uri: lb://shallow-cloud-library-backend-user-service
+          predicates:
+            - Path=/api/user/**
+        - id: shallow-cloud-library-backend-picture-service
+          uri: lb://shallow-cloud-library-backend-picture-service
+          predicates:
+            - Path=/api/picture/**
+        - id: shallow-cloud-library-backend-picture-service-file
+          uri: lb://shallow-cloud-library-backend-picture-service
+          predicates:
+            - Path=/api/file/**
+        - id: shallow-cloud-library-backend-picture-service-websocket
+          uri: lb:ws://shallow-cloud-library-backend-picture-service
+          predicates:
+            - Path=/api/ws/**
+        - id: shallow-cloud-library-backend-space-service
+          uri: lb://shallow-cloud-library-backend-space-service
+          predicates:
+            - Path=/api/space/**
+        - id: shallow-cloud-library-backend-space-service-space-user
+          uri: lb://shallow-cloud-library-backend-space-service
+          predicates:
+            - Path=/api/spaceUser/**
+        - id: shallow-cloud-library-backend-space-service-analyze
+          uri: lb://shallow-cloud-library-backend-space-service
+          predicates:
+            - Path=/api/analyze/**
+          filters:
+            - RewritePath=/api/analyze/(?<segment>.*), /api/space/analyze/${segment}
+server:
+  port: 8110
+knife4j:
+  gateway:
+    enabled: true
+    strategy: discover
+    discover:
+      enabled: true
+      version: swagger2

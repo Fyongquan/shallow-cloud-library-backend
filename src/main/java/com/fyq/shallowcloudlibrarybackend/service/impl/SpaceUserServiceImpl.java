@@ -20,13 +20,13 @@ import com.fyq.shallowcloudlibrarybackend.model.vo.SpaceUserVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.SpaceVO;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceUserService;
-import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletRequest;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.UserFeignClient;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -40,12 +40,12 @@ import org.springframework.stereotype.Service;
 public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser>
     implements SpaceUserService {
 
-    private final UserService userService;
+    private final UserFeignClient userFeignClient;
 
     private final SpaceService spaceService;
 
-    public SpaceUserServiceImpl(UserService userService, @Lazy SpaceService spaceService) {
-        this.userService = userService;
+    public SpaceUserServiceImpl(UserFeignClient userFeignClient, @Lazy SpaceService spaceService) {
+        this.userFeignClient = userFeignClient;
         this.spaceService = spaceService;
     }
 
@@ -70,7 +70,7 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
         Long userId = spaceUser.getUserId();
         if (add) {
             ThrowUtils.throwIf(ObjectUtil.hasEmpty(spaceId, userId), ErrorCode.PARAMS_ERROR);
-            User user = userService.getById(userId);
+            User user = userFeignClient.getById(userId);
             ThrowUtils.throwIf(user == null, ErrorCode.NOT_FOUND_ERROR, "用户不存在");
             Space space = spaceService.getById(spaceId);
             ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
@@ -93,8 +93,8 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
         SpaceUserVO spaceUserVO = SpaceUserVO.objToVo(spaceUser);
         Long userId = spaceUser.getUserId();
         if (userId != null && userId > 0) {
-            User user = userService.getById(userId);
-            spaceUserVO.setUser(userService.getUserVO(user));
+            User user = userFeignClient.getById(userId);
+            spaceUserVO.setUser(userFeignClient.getUserVO(user));
         }
         Long spaceId = spaceUser.getSpaceId();
         if (spaceId != null && spaceId > 0) {
@@ -113,7 +113,7 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
         }
         Set<Long> userIdSet = spaceUserList.stream().map(SpaceUser::getUserId).collect(Collectors.toSet());
         Set<Long> spaceIdSet = spaceUserList.stream().map(SpaceUser::getSpaceId).collect(Collectors.toSet());
-        Map<Long, List<User>> userIdUserMap = userService.listByIds(userIdSet).stream()
+        Map<Long, List<User>> userIdUserMap = userFeignClient.listByIds(userIdSet).stream()
                 .collect(Collectors.groupingBy(User::getId));
         Map<Long, List<Space>> spaceIdSpaceMap = spaceService.listByIds(spaceIdSet).stream()
                 .collect(Collectors.groupingBy(Space::getId));
@@ -133,7 +133,7 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
                     if (userId != null && userIdUserMap.containsKey(userId)) {
                         user = userIdUserMap.get(userId).get(0);
                     }
-                    spaceUserVO.setUser(userService.getUserVO(user));
+                    spaceUserVO.setUser(userFeignClient.getUserVO(user));
                     Space space = spaceIdSpaceMap.get(spaceId).get(0);
                     spaceUserVO.setSpace(SpaceVO.objToVo(space));
                     return spaceUserVO;

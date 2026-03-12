@@ -9,6 +9,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.constant.CommonConstant;
 import com.fyq.shallowcloudlibrarybackend.constant.SpaceUserPermissionConstant;
+import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.mapper.SpaceMapper;
@@ -24,13 +25,13 @@ import com.fyq.shallowcloudlibrarybackend.model.vo.SpaceVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceUserService;
-import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletRequest;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.UserFeignClient;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -44,12 +45,12 @@ import org.springframework.stereotype.Service;
 public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
         implements SpaceService {
 
-    private final UserService userService;
+    private final UserFeignClient userFeignClient;
 
     private final SpaceUserService spaceUserService;
 
-    public SpaceServiceImpl(UserService userService, @Lazy SpaceUserService spaceUserService) {
-        this.userService = userService;
+    public SpaceServiceImpl(UserFeignClient userFeignClient, @Lazy SpaceUserService spaceUserService) {
+        this.userFeignClient = userFeignClient;
         this.spaceUserService = spaceUserService;
     }
 
@@ -73,7 +74,7 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
         space.setTotalCount(0L);
         space.setTotalSize(0L);
         validSpace(space, true);
-        if (!userService.isAdmin(loginUser)) {
+        if (!isAdmin(loginUser)) {
             ThrowUtils.throwIf(!SpaceLevelEnum.COMMON.getValue().equals(space.getSpaceLevel()),
                     ErrorCode.NO_AUTH_ERROR, "普通用户只能创建普通版空间");
         }
@@ -128,16 +129,16 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
         SpaceVO spaceVO = SpaceVO.objToVo(space);
         Long userId = space.getUserId();
         if (userId != null && userId > 0) {
-            User user = userService.getById(userId);
-            UserVO userVO = userService.getUserVO(user);
+            User user = userFeignClient.getById(userId);
+            UserVO userVO = userFeignClient.getUserVO(user);
             spaceVO.setUser(userVO);
         }
         List<String> permissionList = new ArrayList<>();
         permissionList.add(SpaceUserPermissionConstant.PICTURE_VIEW);
         try {
-            User loginUser = userService.getLoginUser(request);
+            User loginUser = userFeignClient.getLoginUser(request);
             if (loginUser != null) {
-                if (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
+                if (isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
                     permissionList.add(SpaceUserPermissionConstant.PICTURE_UPLOAD);
                     permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
                     permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
@@ -179,7 +180,7 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
                 .map(space -> getSpaceVO(space, request))
                 .collect(Collectors.toList());
         Set<Long> userIdSet = spaceList.stream().map(Space::getUserId).collect(Collectors.toSet());
-        Map<Long, List<User>> userIdUserMap = userService.listByIds(userIdSet).stream()
+        Map<Long, List<User>> userIdUserMap = userFeignClient.listByIds(userIdSet).stream()
                 .collect(Collectors.groupingBy(User::getId));
         spaceVOList.forEach(spaceVO -> {
             Long userId = spaceVO.getUserId();
@@ -187,7 +188,7 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
             if (userId != null && userIdUserMap.containsKey(userId)) {
                 user = userIdUserMap.get(userId).get(0);
             }
-            spaceVO.setUser(userService.getUserVO(user));
+            spaceVO.setUser(userFeignClient.getUserVO(user));
         });
         spaceVOPage.setRecords(spaceVOList);
         return spaceVOPage;
@@ -237,7 +238,7 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
     public void checkSpaceAuth(User loginUser, Space space) {
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR);
-        if (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
+        if (isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
             return;
         }
         if (SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
@@ -256,7 +257,7 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
     public boolean canManageSpaceUser(User loginUser, Space space) {
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR);
-        if (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
+        if (isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
             return true;
         }
         if (!SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
@@ -273,7 +274,7 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
     public boolean hasPermission(User loginUser, Space space, String permission) {
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR);
-        if (userService.isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
+        if (isAdmin(loginUser) || loginUser.getId().equals(space.getUserId())) {
             return true;
         }
         if (!SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
@@ -295,5 +296,10 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
                     && !SpaceUserPermissionConstant.PICTURE_DELETE.equals(permission);
         }
         return SpaceUserPermissionConstant.PICTURE_VIEW.equals(permission);
+    }
+
+
+    private boolean isAdmin(User loginUser) {
+        return loginUser != null && UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole());
     }
 }

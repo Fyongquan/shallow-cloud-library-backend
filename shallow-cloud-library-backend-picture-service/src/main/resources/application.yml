@@ -1,0 +1,14 @@
+server:
+  port: 8123
+  servlet:
+    context-path: /api
+    session:
+      cookie:
+        max-age: 2592000
+spring:
+  application:
+    name: shallow-cloud-library-backend-picture-service
+  cloud:
+    nacos:
+      discovery:
+        server-addr: 127.0.0.1:8848

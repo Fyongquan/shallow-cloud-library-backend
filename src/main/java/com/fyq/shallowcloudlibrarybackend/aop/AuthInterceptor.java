@@ -5,7 +5,7 @@ import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.enums.UserRoleEnum;
-import com.fyq.shallowcloudlibrarybackend.service.UserService;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.UserFeignClient;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -27,11 +27,11 @@ import jakarta.servlet.http.HttpServletRequest;
 @Component
 public class AuthInterceptor {
 
-    private UserService userService;
+    private final UserFeignClient userFeignClient;
 
     @Autowired
-    public AuthInterceptor(UserService userService) {
-        this.userService = userService;
+    public AuthInterceptor(UserFeignClient userFeignClient) {
+        this.userFeignClient = userFeignClient;
     }
 
     @Around("@annotation(authCheck)")
@@ -40,7 +40,7 @@ public class AuthInterceptor {
         RequestAttributes requestAttributes = RequestContextHolder.currentRequestAttributes();
         HttpServletRequest request = ((ServletRequestAttributes) requestAttributes).getRequest();
         // 获取当前登录用户
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         UserRoleEnum mustRoleEnum = UserRoleEnum.getEnumByValue(mustRole);
         // 不需要权限直接放行
         if (mustRoleEnum == null) {

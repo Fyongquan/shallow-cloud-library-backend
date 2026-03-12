@@ -16,9 +16,9 @@ import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.SpaceUserVO;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceUserService;
-import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.UserFeignClient;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -36,19 +36,20 @@ public class SpaceUserController {
 
     private final SpaceService spaceService;
 
-    private final UserService userService;
+    private final UserFeignClient userFeignClient;
 
-    public SpaceUserController(SpaceUserService spaceUserService, SpaceService spaceService, UserService userService) {
+    public SpaceUserController(SpaceUserService spaceUserService, SpaceService spaceService,
+                               UserFeignClient userFeignClient) {
         this.spaceUserService = spaceUserService;
         this.spaceService = spaceService;
-        this.userService = userService;
+        this.userFeignClient = userFeignClient;
     }
 
     @PostMapping("/add")
     public BaseResponse<Long> addSpaceUser(@RequestBody SpaceUserAddRequest spaceUserAddRequest,
                                            HttpServletRequest request) {
         ThrowUtils.throwIf(spaceUserAddRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         Space space = spaceService.getById(spaceUserAddRequest.getSpaceId());
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
         ThrowUtils.throwIf(!spaceService.canManageSpaceUser(loginUser, space), ErrorCode.NO_AUTH_ERROR);
@@ -60,7 +61,7 @@ public class SpaceUserController {
         if (deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         SpaceUser oldSpaceUser = spaceUserService.getById(deleteRequest.getId());
         ThrowUtils.throwIf(oldSpaceUser == null, ErrorCode.NOT_FOUND_ERROR);
         Space space = spaceService.getById(oldSpaceUser.getSpaceId());
@@ -77,7 +78,7 @@ public class SpaceUserController {
         ThrowUtils.throwIf(spaceUserQueryRequest == null, ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(ObjectUtil.hasEmpty(spaceUserQueryRequest.getSpaceId(), spaceUserQueryRequest.getUserId()),
                 ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         Space space = spaceService.getById(spaceUserQueryRequest.getSpaceId());
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
         ThrowUtils.throwIf(!spaceService.canManageSpaceUser(loginUser, space), ErrorCode.NO_AUTH_ERROR);
@@ -92,7 +93,7 @@ public class SpaceUserController {
         ThrowUtils.throwIf(spaceUserQueryRequest == null, ErrorCode.PARAMS_ERROR);
         Long spaceId = spaceUserQueryRequest.getSpaceId();
         ThrowUtils.throwIf(spaceId == null || spaceId <= 0, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         Space space = spaceService.getById(spaceId);
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
         spaceService.checkSpaceAuth(loginUser, space);
@@ -106,7 +107,7 @@ public class SpaceUserController {
         if (spaceUserEditRequest == null || spaceUserEditRequest.getId() == null || spaceUserEditRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         SpaceUser oldSpaceUser = spaceUserService.getById(spaceUserEditRequest.getId());
         ThrowUtils.throwIf(oldSpaceUser == null, ErrorCode.NOT_FOUND_ERROR);
         Space space = spaceService.getById(oldSpaceUser.getSpaceId());
@@ -122,7 +123,7 @@ public class SpaceUserController {
 
     @PostMapping("/list/my")
     public BaseResponse<List<SpaceUserVO>> listMyTeamSpace(HttpServletRequest request) {
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         SpaceUserQueryRequest spaceUserQueryRequest = new SpaceUserQueryRequest();
         spaceUserQueryRequest.setUserId(loginUser.getId());
         List<SpaceUser> spaceUserList = spaceUserService.list(spaceUserService.getQueryWrapper(spaceUserQueryRequest));

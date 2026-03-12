@@ -18,9 +18,9 @@ import com.fyq.shallowcloudlibrarybackend.model.vo.space.analyze.SpaceTagAnalyze
 import com.fyq.shallowcloudlibrarybackend.model.vo.space.analyze.SpaceUsageAnalyzeResponse;
 import com.fyq.shallowcloudlibrarybackend.model.vo.space.analyze.SpaceUserAnalyzeResponse;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceAnalyzeService;
-import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.UserFeignClient;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,11 +33,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/space/analyze")
 public class SpaceAnalyzeController {
 
-    private final UserService userService;
+    private final UserFeignClient userFeignClient;
     private final SpaceAnalyzeService spaceAnalyzeService;
 
-    public SpaceAnalyzeController(UserService userService, SpaceAnalyzeService spaceAnalyzeService) {
-        this.userService = userService;
+    public SpaceAnalyzeController(UserFeignClient userFeignClient, SpaceAnalyzeService spaceAnalyzeService) {
+        this.userFeignClient = userFeignClient;
         this.spaceAnalyzeService = spaceAnalyzeService;
     }
 
@@ -46,7 +46,7 @@ public class SpaceAnalyzeController {
             @RequestBody SpaceUsageAnalyzeRequest spaceUsageAnalyzeRequest,
             HttpServletRequest request) {
         ThrowUtils.throwIf(spaceUsageAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         return ResultUtils.success(spaceAnalyzeService.getSpaceUsageAnalyze(spaceUsageAnalyzeRequest, loginUser));
     }
 
@@ -55,7 +55,7 @@ public class SpaceAnalyzeController {
             @RequestBody SpaceCategoryAnalyzeRequest spaceCategoryAnalyzeRequest,
             HttpServletRequest request) {
         ThrowUtils.throwIf(spaceCategoryAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         return ResultUtils.success(spaceAnalyzeService.getSpaceCategoryAnalyze(spaceCategoryAnalyzeRequest, loginUser));
     }
 
@@ -64,7 +64,7 @@ public class SpaceAnalyzeController {
             @RequestBody SpaceTagAnalyzeRequest spaceTagAnalyzeRequest,
             HttpServletRequest request) {
         ThrowUtils.throwIf(spaceTagAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         return ResultUtils.success(spaceAnalyzeService.getSpaceTagAnalyze(spaceTagAnalyzeRequest, loginUser));
     }
 
@@ -73,7 +73,7 @@ public class SpaceAnalyzeController {
             @RequestBody SpaceSizeAnalyzeRequest spaceSizeAnalyzeRequest,
             HttpServletRequest request) {
         ThrowUtils.throwIf(spaceSizeAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         return ResultUtils.success(spaceAnalyzeService.getSpaceSizeAnalyze(spaceSizeAnalyzeRequest, loginUser));
     }
 
@@ -82,7 +82,7 @@ public class SpaceAnalyzeController {
             @RequestBody SpaceUserAnalyzeRequest spaceUserAnalyzeRequest,
             HttpServletRequest request) {
         ThrowUtils.throwIf(spaceUserAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         return ResultUtils.success(spaceAnalyzeService.getSpaceUserAnalyze(spaceUserAnalyzeRequest, loginUser));
     }
 
@@ -90,7 +90,7 @@ public class SpaceAnalyzeController {
     public BaseResponse<List<Space>> getSpaceRankAnalyze(@RequestBody SpaceRankAnalyzeRequest spaceRankAnalyzeRequest,
                                                          HttpServletRequest request) {
         ThrowUtils.throwIf(spaceRankAnalyzeRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userFeignClient.getLoginUser(request);
         return ResultUtils.success(spaceAnalyzeService.getSpaceRankAnalyze(spaceRankAnalyzeRequest, loginUser));
     }
 }
