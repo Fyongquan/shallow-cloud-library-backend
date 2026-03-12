@@ -1,6 +1,4 @@
 ﻿spring:
-  application:
-    name: springboot-init
   profiles:
     active: dev
   session:
@@ -16,7 +14,6 @@
       max-file-size: 10MB
 server:
   address: 0.0.0.0
-  port: ${server.port}
   servlet:
     context-path: /api
     session:
