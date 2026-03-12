@@ -1,13 +1,16 @@
 package org.fyq.shallowcloudlibrarybackendgateway.filter;
 
+import com.fyq.shallowcloudlibrarybackend.common.AuthTokenPayload;
+import com.fyq.shallowcloudlibrarybackend.common.AuthTokenUtils;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
-import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
-import com.fyq.shallowcloudlibrarybackend.model.entity.User;
+import com.fyq.shallowcloudlibrarybackend.constant.AuthConstant;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferFactory;
+import org.springframework.http.HttpCookie;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -16,11 +19,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ServerWebExchange;
-import org.springframework.web.server.WebSession;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
+import java.util.List;
 import java.util.Objects;
 
 @Component
@@ -30,7 +32,6 @@ public class GlobalAuthFilter implements GlobalFilter, Ordered {
             "/api/user/login",
             "/api/user/register",
             "/api/user/logout",
-            "/api/user/get/login",
             "/api/doc.html",
             "/api/v3/api-docs",
             "/api/v2/api-docs",
@@ -42,6 +43,12 @@ public class GlobalAuthFilter implements GlobalFilter, Ordered {
             "/api/picture/get/vo",
             "/api/space/list/level"
     };
+
+    @Value("${auth.token.secret:${SHALLOW_AUTH_TOKEN_SECRET:shallow-cloud-library-token-secret}}")
+    private String tokenSecret;
+
+    @Value("${auth.token.cookie-name:" + AuthConstant.DEFAULT_TOKEN_COOKIE_NAME + "}")
+    private String tokenCookieName;
 
     private final AntPathMatcher antPathMatcher = new AntPathMatcher();
 
@@ -57,21 +64,19 @@ public class GlobalAuthFilter implements GlobalFilter, Ordered {
                 || path.startsWith("/api/ws/")) {
             return chain.filter(exchange);
         }
-        return exchange.getSession().flatMap(session -> {
-            User loginUser = resolveLoginUser(session);
-            if (loginUser == null || loginUser.getId() == null) {
-                // Gateway 使用的是响应式 Session，业务服务使用的是 Servlet Session。
-                // 本地联调时两边不一定能从 Redis 反序列化成同一种会话对象，这里允许请求继续下发，
-                // 由下游服务通过共享 Session 或网关注入的请求头完成最终鉴权。
-                return chain.filter(exchange);
+        String token = resolveToken(request);
+        if (!StringUtils.hasText(token)) {
+            return handleNoAuth(exchange.getResponse(), HttpStatus.UNAUTHORIZED, ErrorCode.NOT_LOGIN_ERROR);
+        }
+        try {
+            AuthTokenPayload authTokenPayload = AuthTokenUtils.parseToken(token, tokenSecret);
+            if (authTokenPayload.userId() == null) {
+                return handleNoAuth(exchange.getResponse(), HttpStatus.UNAUTHORIZED, ErrorCode.NOT_LOGIN_ERROR);
             }
-            ServerHttpRequest mutateRequest = request.mutate()
-                    .header("userId", String.valueOf(loginUser.getId()))
-                    .header("userAccount", defaultString(loginUser.getUserAccount()))
-                    .header("userRole", defaultString(loginUser.getUserRole()))
-                    .build();
-            return chain.filter(exchange.mutate().request(mutateRequest).build());
-        });
+            return chain.filter(exchange);
+        } catch (Exception e) {
+            return handleNoAuth(exchange.getResponse(), HttpStatus.UNAUTHORIZED, ErrorCode.NOT_LOGIN_ERROR);
+        }
     }
 
     private boolean isWhiteListPath(String path) {
@@ -83,41 +88,16 @@ public class GlobalAuthFilter implements GlobalFilter, Ordered {
         return false;
     }
 
-    private User resolveLoginUser(WebSession session) {
-        Object loginUserObj = session.getAttribute(UserConstant.USER_LOGIN_STATE);
-        if (loginUserObj instanceof User user) {
-            return user;
+    private String resolveToken(ServerHttpRequest request) {
+        String authorization = request.getHeaders().getFirst(AuthConstant.AUTHORIZATION_HEADER);
+        if (StringUtils.hasText(authorization) && authorization.startsWith(AuthConstant.BEARER_PREFIX)) {
+            return authorization.substring(AuthConstant.BEARER_PREFIX.length()).trim();
         }
-        if (loginUserObj instanceof Map<?, ?> userMap) {
-            User user = new User();
-            user.setId(parseLong(userMap.get("id")));
-            user.setUserAccount(parseString(userMap.get("userAccount")));
-            user.setUserRole(parseString(userMap.get("userRole")));
-            return user;
-        }
-        return null;
-    }
-
-    private Long parseLong(Object value) {
-        if (value == null) {
+        List<HttpCookie> cookies = request.getCookies().get(tokenCookieName);
+        if (cookies == null || cookies.isEmpty()) {
             return null;
         }
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        try {
-            return Long.parseLong(String.valueOf(value));
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private String parseString(Object value) {
-        return value == null ? null : String.valueOf(value);
-    }
-
-    private String defaultString(String value) {
-        return StringUtils.hasText(value) ? value : "";
+        return cookies.get(0).getValue();
     }
 
     private Mono<Void> handleNoAuth(ServerHttpResponse response, HttpStatus status, ErrorCode errorCode) {

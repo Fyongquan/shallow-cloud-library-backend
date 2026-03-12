@@ -1,12 +1,11 @@
 package org.fyq.shallowcloudlibrarybackendserviceclient.service;
 
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
-import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
+import com.fyq.shallowcloudlibrarybackend.constant.AuthConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.BeanUtils;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.util.StringUtils;
@@ -16,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 @FeignClient(name = "shallow-cloud-library-backend-user-service", path = "/api/inner")
@@ -40,38 +38,23 @@ public interface UserFeignClient {
     }
 
     default User getUserFromRequest(HttpServletRequest request) {
-        String userIdStr = request.getHeader("userId");
-        String userAccount = request.getHeader("userAccount");
-        String userRole = request.getHeader("userRole");
-        if (StringUtils.hasText(userIdStr)) {
-            return buildUser(userIdStr, userAccount, userRole);
-        }
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            Object loginUserObj = session.getAttribute(UserConstant.USER_LOGIN_STATE);
-            if (loginUserObj instanceof User user && user.getId() != null) {
-                return user;
-            }
-            if (loginUserObj instanceof Map<?, ?> userMap) {
-                return buildUser(
-                        userMap.get("id") == null ? null : String.valueOf(userMap.get("id")),
-                        userMap.get("userAccount") == null ? null : String.valueOf(userMap.get("userAccount")),
-                        userMap.get("userRole") == null ? null : String.valueOf(userMap.get("userRole"))
-                );
-            }
-        }
-        throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
+        return buildUser(
+                request.getAttribute(AuthConstant.USER_ID_ATTRIBUTE),
+                request.getAttribute(AuthConstant.USER_ACCOUNT_ATTRIBUTE),
+                request.getAttribute(AuthConstant.USER_ROLE_ATTRIBUTE)
+        );
     }
 
-    default User buildUser(String userIdStr, String userAccount, String userRole) {
+    default User buildUser(Object userIdValue, Object userAccountValue, Object userRoleValue) {
+        String userIdStr = userIdValue == null ? null : String.valueOf(userIdValue);
         if (!StringUtils.hasText(userIdStr)) {
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
         }
         try {
             User currentUser = new User();
             currentUser.setId(Long.parseLong(userIdStr));
-            currentUser.setUserAccount(userAccount);
-            currentUser.setUserRole(userRole);
+            currentUser.setUserAccount(userAccountValue == null ? null : String.valueOf(userAccountValue));
+            currentUser.setUserRole(userRoleValue == null ? null : String.valueOf(userRoleValue));
             return currentUser;
         } catch (NumberFormatException e) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "Invalid user identity format");

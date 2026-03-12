@@ -37,7 +37,7 @@ public interface UserService extends IService<User> {
      *
      * @return 脱敏后的用户信息
      */
-    LoginUserVO userLogin(String userAccount, String userPassword, HttpServletRequest request);
+    LoginUserVO userLogin(String userAccount, String userPassword);
 
     /**
      * 获取当前登录用户
@@ -51,7 +51,7 @@ public interface UserService extends IService<User> {
      *
      * @param request
      */
-    boolean userLogout(HttpServletRequest request);
+    boolean userLogout();
 
     /**
      * 是否为管理员

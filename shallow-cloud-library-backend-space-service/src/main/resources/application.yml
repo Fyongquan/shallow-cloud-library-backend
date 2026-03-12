@@ -3,20 +3,19 @@ server:
   port: 8122
   servlet:
     context-path: /api
-    session:
-      cookie:
-        max-age: 2592000
 spring:
   application:
     name: shallow-cloud-library-backend-space-service
   profiles:
     active: dev
-  session:
-    store-type: redis
-    timeout: 2592000
   servlet:
     multipart:
       max-file-size: 10MB
+auth:
+  token:
+    cookie-name: shallow_auth_token
+    secret: ${SHALLOW_AUTH_TOKEN_SECRET:shallow-cloud-library-token-secret}
+    expire-seconds: 2592000
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: false

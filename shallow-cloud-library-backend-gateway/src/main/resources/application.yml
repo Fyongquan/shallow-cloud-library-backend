@@ -5,9 +5,6 @@ spring:
     active: dev
   main:
     web-application-type: reactive
-  session:
-    store-type: redis
-    timeout: 2592000
   cloud:
     gateway:
       routes:
@@ -43,6 +40,11 @@ spring:
             - RewritePath=/api/analyze/(?<segment>.*), /api/space/analyze/${segment}
 server:
   port: 8110
+auth:
+  token:
+    cookie-name: shallow_auth_token
+    secret: ${SHALLOW_AUTH_TOKEN_SECRET:shallow-cloud-library-token-secret}
+    expire-seconds: 2592000
 knife4j:
   gateway:
     enabled: true

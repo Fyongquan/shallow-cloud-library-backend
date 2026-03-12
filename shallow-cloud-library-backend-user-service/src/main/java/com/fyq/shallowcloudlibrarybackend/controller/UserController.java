@@ -2,10 +2,13 @@ package com.fyq.shallowcloudlibrarybackend.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fyq.shallowcloudlibrarybackend.annotation.AuthCheck;
+import com.fyq.shallowcloudlibrarybackend.common.AuthTokenPayload;
+import com.fyq.shallowcloudlibrarybackend.common.AuthTokenUtils;
 import com.fyq.shallowcloudlibrarybackend.common.BaseResponse;
 import com.fyq.shallowcloudlibrarybackend.common.DeleteRequest;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.common.ResultUtils;
+import com.fyq.shallowcloudlibrarybackend.constant.AuthConstant;
 import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.model.dto.user.*;
@@ -15,9 +18,12 @@ import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseCookie;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
@@ -30,6 +36,15 @@ import java.util.List;
 @RestController
 @RequestMapping("/user")
 public class UserController {
+
+    @Value("${auth.token.cookie-name:" + AuthConstant.DEFAULT_TOKEN_COOKIE_NAME + "}")
+    private String tokenCookieName;
+
+    @Value("${auth.token.secret:${SHALLOW_AUTH_TOKEN_SECRET:shallow-cloud-library-token-secret}}")
+    private String tokenSecret;
+
+    @Value("${auth.token.expire-seconds:2592000}")
+    private long tokenExpireSeconds;
 
     private UserService userService;
 
@@ -58,10 +73,13 @@ public class UserController {
      */
     @PostMapping("/exchange/vip")
     public BaseResponse<Boolean> exchangeVip(@RequestBody VipExchangeRequest vipExchangeRequest,
-                                             HttpServletRequest request) {
+                                             HttpServletRequest request,
+                                             HttpServletResponse response) {
         ThrowUtils.throwIf(vipExchangeRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         boolean result = userService.exchangeVip(loginUser, vipExchangeRequest.getVipCode());
+        User latestUser = userService.getById(loginUser.getId());
+        writeAuthCookie(response, latestUser);
         return ResultUtils.success(result);
     }
 
@@ -71,11 +89,14 @@ public class UserController {
      * @param userLoginRequest
      */
     @PostMapping("/login")
-    public BaseResponse<LoginUserVO> userLogin(@RequestBody UserLoginRequest userLoginRequest, HttpServletRequest request) {
+    public BaseResponse<LoginUserVO> userLogin(@RequestBody UserLoginRequest userLoginRequest,
+                                               HttpServletResponse response) {
         ThrowUtils.throwIf(userLoginRequest == null, ErrorCode.PARAMS_ERROR);
         String userAccount = userLoginRequest.getUserAccount();
         String userPassword = userLoginRequest.getUserPassword();
-        LoginUserVO loginUserVO = userService.userLogin(userAccount, userPassword, request);
+        LoginUserVO loginUserVO = userService.userLogin(userAccount, userPassword);
+        User loginUser = userService.getById(loginUserVO.getId());
+        writeAuthCookie(response, loginUser);
         return ResultUtils.success(loginUserVO);
     }
 
@@ -97,8 +118,6 @@ public class UserController {
         ThrowUtils.throwIf(userProfileUpdateRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         boolean result = userService.updateUserProfile(loginUser, userProfileUpdateRequest);
-        User latestUser = userService.getById(loginUser.getId());
-        request.getSession().setAttribute(UserConstant.USER_LOGIN_STATE, latestUser);
         return ResultUtils.success(result);
     }
 
@@ -108,8 +127,6 @@ public class UserController {
         ThrowUtils.throwIf(userPasswordUpdateRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         boolean result = userService.updateUserPassword(loginUser, userPasswordUpdateRequest);
-        User latestUser = userService.getById(loginUser.getId());
-        request.getSession().setAttribute(UserConstant.USER_LOGIN_STATE, latestUser);
         return ResultUtils.success(result);
     }
 
@@ -123,9 +140,9 @@ public class UserController {
     }
 
     @PostMapping("/logout")
-    public BaseResponse<Boolean> userLogout(HttpServletRequest request) {
-        ThrowUtils.throwIf(request == null, ErrorCode.PARAMS_ERROR);
-        boolean result = userService.userLogout(request);
+    public BaseResponse<Boolean> userLogout(HttpServletResponse response) {
+        boolean result = userService.userLogout();
+        clearAuthCookie(response);
         return ResultUtils.success(result);
     }
 
@@ -210,5 +227,31 @@ public class UserController {
         userVOPage.setRecords(userVOList);
         return ResultUtils.success(userVOPage);
 
+    }
+
+    private void writeAuthCookie(HttpServletResponse response, User loginUser) {
+        AuthTokenPayload authTokenPayload = new AuthTokenPayload(
+                loginUser.getId(),
+                loginUser.getUserAccount(),
+                loginUser.getUserRole()
+        );
+        String token = AuthTokenUtils.createToken(authTokenPayload, tokenSecret, tokenExpireSeconds);
+        ResponseCookie authCookie = ResponseCookie.from(tokenCookieName, token)
+                .httpOnly(true)
+                .path("/")
+                .sameSite("Lax")
+                .maxAge(tokenExpireSeconds)
+                .build();
+        response.addHeader("Set-Cookie", authCookie.toString());
+    }
+
+    private void clearAuthCookie(HttpServletResponse response) {
+        ResponseCookie authCookie = ResponseCookie.from(tokenCookieName, "")
+                .httpOnly(true)
+                .path("/")
+                .sameSite("Lax")
+                .maxAge(0)
+                .build();
+        response.addHeader("Set-Cookie", authCookie.toString());
     }
 }
