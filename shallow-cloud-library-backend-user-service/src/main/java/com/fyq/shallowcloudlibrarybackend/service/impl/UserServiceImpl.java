@@ -98,21 +98,21 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Override
     public LoginUserVO userLogin(String userAccount, String userPassword) {
         if (StrUtil.hasBlank(userAccount, userPassword)) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "Parameters are empty");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "参数为空");
         }
         if (userAccount.length() < 4) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "Invalid account");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "账号错误");
         }
         if (userPassword.length() < 8) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "Invalid password");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "密码错误");
         }
         QueryWrapper<User> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("userAccount", userAccount);
         queryWrapper.eq("userPassword", getEncryptPassword(userPassword));
         User user = this.baseMapper.selectOne(queryWrapper);
         if (user == null) {
-            log.info("User does not exist or password is incorrect");
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "User does not exist or password is incorrect");
+            log.info("用户不存在或密码错误");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户不存在或密码错误");
         }
         return this.getLoginUserVO(user);
     }

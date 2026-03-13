@@ -70,6 +70,33 @@
     </dependencyManagement>
 
     <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>remove-stale-shared-classes</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <!-- Clear old copied shared classes left by the previous parent-source layout. -->
+                                <delete dir="${project.build.outputDirectory}/com/fyq/shallowcloudlibrarybackend/common"
+                                        quiet="true"
+                                        failonerror="false"/>
+                                <delete dir="${project.build.outputDirectory}/com/fyq/shallowcloudlibrarybackend/model"
+                                        quiet="true"
+                                        failonerror="false"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
         <pluginManagement>
             <plugins>
                 <plugin>

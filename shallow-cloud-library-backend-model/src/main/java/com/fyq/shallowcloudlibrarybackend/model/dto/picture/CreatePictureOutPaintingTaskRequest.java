@@ -1,6 +1,5 @@
 package com.fyq.shallowcloudlibrarybackend.model.dto.picture;
 
-import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.CreateOutPaintingTaskRequest;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -21,5 +20,33 @@ public class CreatePictureOutPaintingTaskRequest implements Serializable {
     /**
      * 扩图参数
      */
-    private CreateOutPaintingTaskRequest.Parameters parameters;
+    private Parameters parameters;
+
+    @Data
+    public static class Parameters implements Serializable {
+
+        private static final long serialVersionUID = 1L;
+
+        private Integer angle;
+
+        private String outputRatio;
+
+        private Float xScale;
+
+        private Float yScale;
+
+        private Integer topOffset;
+
+        private Integer bottomOffset;
+
+        private Integer leftOffset;
+
+        private Integer rightOffset;
+
+        private Boolean bestQuality;
+
+        private Boolean limitImageSize;
+
+        private Boolean addWatermark;
+    }
 }

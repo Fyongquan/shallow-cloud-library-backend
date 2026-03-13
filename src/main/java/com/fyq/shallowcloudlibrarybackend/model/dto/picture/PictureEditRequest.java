@@ -29,4 +29,6 @@ public class PictureEditRequest implements Serializable {
 
     // 图片标签
     private List<String> tags;
+
+    private Boolean publishToPublic;
 }

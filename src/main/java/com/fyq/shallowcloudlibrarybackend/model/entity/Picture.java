@@ -129,6 +129,8 @@ public class Picture implements Serializable {
      */
     private Long spaceId;
 
+    private Integer publishToPublic;
+
     /**
      * 图片主色调
      */

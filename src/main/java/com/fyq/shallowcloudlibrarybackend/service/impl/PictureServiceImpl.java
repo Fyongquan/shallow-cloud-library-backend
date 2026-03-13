@@ -132,7 +132,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
             Long oldSpaceId = oldPicture.getSpaceId();
             if (oldSpaceId == null) {
-                if (!isAdmin(loginUser)) {
+                boolean isOwner = ObjUtil.equal(oldPicture.getUserId(), loginUser.getId());
+                if (!isAdmin(loginUser) && !isOwner) {
                     throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
                 }
             } else {
@@ -191,6 +192,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         picture.setPicColorPalette(JSONUtil.toJsonStr(uploadPictureResult.getPicColorPalette()));
         picture.setUserId(loginUser.getId());
         picture.setSpaceId(spaceId);
+        picture.setPublishToPublic(resolvePublishToPublic(pictureUploadRequest, oldPicture, spaceId) ? 1 : 0);
         fillReviewParams(picture, loginUser);
         // 如果 pictureId 不为空，则更新图片信息, 否则新增图片信息
         if (pictureId != null) {
@@ -307,6 +309,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         Long reviewerId = pictureQueryRequest.getReviewerId();
         Long spaceId = pictureQueryRequest.getSpaceId();
         Boolean nullSpaceId = pictureQueryRequest.getNullSpaceId();
+        Boolean publishToPublic = pictureQueryRequest.getPublishToPublic();
+        Boolean publicVisibleOnly = pictureQueryRequest.getPublicVisibleOnly();
         Date startEditTime = pictureQueryRequest.getStartEditTime();
         Date endEditTime = pictureQueryRequest.getEndEditTime();
         String sortField = pictureQueryRequest.getSortField();
@@ -324,6 +328,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 .eq(ObjUtil.isNotEmpty(userId), "userId", userId)
                 .eq(ObjUtil.isNotEmpty(spaceId), "spaceId", spaceId)
                 .isNull(Boolean.TRUE.equals(nullSpaceId), "spaceId")
+                .eq(ObjUtil.isNotEmpty(publishToPublic), "publishToPublic", Boolean.TRUE.equals(publishToPublic) ? 1 : 0)
                 .like(ObjUtil.isNotEmpty(name), "name", name)
                 .like(StrUtil.isNotBlank(introduction), "introduction", introduction)
                 .like(StrUtil.isNotBlank(picFormat), "picFormat", picFormat)
@@ -337,6 +342,10 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 .eq(ObjUtil.isNotEmpty(reviewerId), "reviewerId", reviewerId)
                 .ge(ObjUtil.isNotEmpty(startEditTime), "editTime", startEditTime)
                 .lt(ObjUtil.isNotEmpty(endEditTime), "editTime", endEditTime);
+        if (Boolean.TRUE.equals(publicVisibleOnly)) {
+            queryWrapper.and(qw -> qw.eq("reviewStatus", PictureReviewStatusEnum.PASS.getValue())
+                    .and(publicQw -> publicQw.eq("publishToPublic", 1).or().isNull("spaceId")));
+        }
         // JSON 数组查询
         if (CollUtil.isNotEmpty(tags)) {
             for (String tag : tags) {
@@ -367,6 +376,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             UserVO userVO = userFeignClient.getUserVO(user);
             pictureVO.setUser(userVO);
         }
+        pictureVO.setPublicVisible(isPicturePublicVisible(picture));
         List<String> permissionList = buildPicturePermissionList(picture, null);
         if (request != null) {
             try {
@@ -399,6 +409,15 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         // 对象列表 => 封装对象列表
         List<PictureVO> pictureVOList = pictureList.stream().map(PictureVO::objToVo).collect(Collectors.toList());
+        User loginUser = null;
+        if (request != null) {
+            try {
+                loginUser = userFeignClient.getLoginUser(request);
+            } catch (RuntimeException ignored) {
+                // 未登录时按匿名访客处理
+            }
+        }
+        final User currentUser = loginUser;
         // 1. 关联查询用户信息
         Set<Long> userIdSet = pictureList.stream().map(Picture::getUserId).collect(Collectors.toSet());
         Map<Long, List<User>> userIdUserListMap = userFeignClient.listByIds(userIdSet).stream()
@@ -411,6 +430,14 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 user = userIdUserListMap.get(userId).get(0);
             }
             pictureVO.setUser(userFeignClient.getUserVO(user));
+            Picture sourcePicture = pictureList.stream()
+                    .filter(item -> ObjUtil.equal(item.getId(), pictureVO.getId()))
+                    .findFirst()
+                    .orElse(null);
+            if (sourcePicture != null) {
+                pictureVO.setPublicVisible(isPicturePublicVisible(sourcePicture));
+                pictureVO.setPermissionList(buildPicturePermissionList(sourcePicture, currentUser));
+            }
         });
         pictureVOPage.setRecords(pictureVOList);
         return pictureVOPage;
@@ -483,6 +510,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 picture.setName(nameRule.replace("{序号}", String.valueOf(count++)));
             }
             picture.setEditTime(editTime);
+            if (Boolean.TRUE.equals(isPublishToPublic(picture))) {
+                fillReviewParams(picture, loginUser);
+            }
         }
         boolean result = this.updateBatchById(pictureList);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "批量编辑失败");
@@ -498,7 +528,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
         Long spaceId = picture.getSpaceId();
         if (spaceId == null) {
-            boolean canEdit = isAdmin(loginUser);
+            boolean canEdit = isAdmin(loginUser) || ObjUtil.equal(loginUser.getId(), picture.getUserId());
             ThrowUtils.throwIf(!canEdit, ErrorCode.NO_AUTH_ERROR);
         } else {
             Space space = getSpaceById(spaceId);
@@ -510,7 +540,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         CreateOutPaintingTaskRequest.Input input = new CreateOutPaintingTaskRequest.Input();
         input.setImageUrl(picture.getUrl());
         request.setInput(input);
-        CreateOutPaintingTaskRequest.Parameters parameters = createPictureOutPaintingTaskRequest.getParameters();
+        CreateOutPaintingTaskRequest.Parameters parameters =
+                toOutPaintingParameters(createPictureOutPaintingTaskRequest.getParameters());
         if (parameters == null) {
             parameters = new CreateOutPaintingTaskRequest.Parameters();
             parameters.setXScale(2.0F);
@@ -611,17 +642,45 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     public void fillReviewParams(Picture picture, User loginUser) {
         ThrowUtils.throwIf(picture == null, ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
+        boolean needPublicReview = picture.getSpaceId() == null || Boolean.TRUE.equals(isPublishToPublic(picture));
+        if (!needPublicReview) {
+            picture.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
+            picture.setReviewMessage("空间内图片无需审核");
+            picture.setReviewerId(null);
+            picture.setReviewTime(null);
+            return;
+        }
         if (isAdmin(loginUser)) {
             picture.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
             picture.setReviewerId(loginUser.getId());
-            picture.setReviewMessage("管理员自动通过");
+            picture.setReviewMessage("管理员操作自动通过审核");
             picture.setReviewTime(new Date());
             return;
         }
         picture.setReviewStatus(PictureReviewStatusEnum.REVIEWING.getValue());
-        picture.setReviewMessage(null);
+        picture.setReviewMessage("已提交公共图库审核");
         picture.setReviewerId(null);
         picture.setReviewTime(null);
+    }
+
+    private CreateOutPaintingTaskRequest.Parameters toOutPaintingParameters(
+            CreatePictureOutPaintingTaskRequest.Parameters source) {
+        if (source == null) {
+            return null;
+        }
+        CreateOutPaintingTaskRequest.Parameters target = new CreateOutPaintingTaskRequest.Parameters();
+        target.setAngle(source.getAngle());
+        target.setOutputRatio(source.getOutputRatio());
+        target.setXScale(source.getXScale());
+        target.setYScale(source.getYScale());
+        target.setTopOffset(source.getTopOffset());
+        target.setBottomOffset(source.getBottomOffset());
+        target.setLeftOffset(source.getLeftOffset());
+        target.setRightOffset(source.getRightOffset());
+        target.setBestQuality(source.getBestQuality());
+        target.setLimitImageSize(source.getLimitImageSize());
+        target.setAddWatermark(source.getAddWatermark());
+        return target;
     }
 
     private double getBestColorSimilarity(Color targetColor, Picture picture) {
@@ -669,7 +728,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         Long spaceId = picture.getSpaceId();
         if (spaceId == null) {
-            if (isAdmin(loginUser)) {
+            boolean isOwner = ObjUtil.equal(loginUser.getId(), picture.getUserId());
+            if (isAdmin(loginUser) || isOwner) {
                 permissionList.add(SpaceUserPermissionConstant.PICTURE_EDIT);
                 permissionList.add(SpaceUserPermissionConstant.PICTURE_DELETE);
             }
@@ -684,6 +744,31 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
 
     private boolean isAdmin(User loginUser) {
         return loginUser != null && UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole());
+    }
+
+    private boolean isPublishToPublic(Picture picture) {
+        return picture != null && picture.getPublishToPublic() != null && picture.getPublishToPublic() == 1;
+    }
+
+    private boolean isPicturePublicVisible(Picture picture) {
+        if (picture == null || picture.getReviewStatus() == null) {
+            return false;
+        }
+        if (picture.getSpaceId() == null) {
+            return PictureReviewStatusEnum.PASS.getValue().equals(picture.getReviewStatus());
+        }
+        return isPublishToPublic(picture)
+                && PictureReviewStatusEnum.PASS.getValue().equals(picture.getReviewStatus());
+    }
+
+    private boolean resolvePublishToPublic(PictureUploadRequest pictureUploadRequest, Picture oldPicture, Long spaceId) {
+        if (pictureUploadRequest != null && pictureUploadRequest.getPublishToPublic() != null) {
+            return pictureUploadRequest.getPublishToPublic();
+        }
+        if (oldPicture != null && oldPicture.getPublishToPublic() != null) {
+            return oldPicture.getPublishToPublic() == 1;
+        }
+        return spaceId == null;
     }
 
     private Space getSpaceById(Long spaceId) {

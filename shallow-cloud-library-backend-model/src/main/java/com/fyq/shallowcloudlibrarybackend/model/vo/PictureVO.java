@@ -64,6 +64,12 @@ public class PictureVO implements Serializable {
 
     private Long spaceId;
 
+    private Integer reviewStatus;
+
+    private Boolean publishToPublic;
+
+    private Boolean publicVisible;
+
     // 创建时间
     private Date createTime;
 
@@ -89,6 +95,9 @@ public class PictureVO implements Serializable {
         BeanUtils.copyProperties(vo, obj);
         // 类型转换
         obj.setTags(JSONUtil.toJsonStr(vo.getTags()));
+        if (vo.getPublishToPublic() != null) {
+            obj.setPublishToPublic(Boolean.TRUE.equals(vo.getPublishToPublic()) ? 1 : 0);
+        }
         obj.setPicColorPalette(JSONUtil.toJsonStr(vo.getPicColorPalette()));
         return obj;
     }
@@ -105,6 +114,11 @@ public class PictureVO implements Serializable {
         BeanUtils.copyProperties(obj, vo);
         // 类型转换
         vo.setTags(JSONUtil.toList(obj.getTags(), String.class));
+        vo.setPublishToPublic((obj.getPublishToPublic() != null && obj.getPublishToPublic() == 1)
+                || obj.getSpaceId() == null);
+        vo.setPublicVisible(Boolean.TRUE.equals(vo.getPublishToPublic())
+                && obj.getReviewStatus() != null
+                && obj.getReviewStatus() == 1);
         if (JSONUtil.isTypeJSON(obj.getPicColorPalette())) {
             vo.setPicColorPalette(JSONUtil.toList(obj.getPicColorPalette(), String.class));
         } else if (obj.getPicColor() != null) {

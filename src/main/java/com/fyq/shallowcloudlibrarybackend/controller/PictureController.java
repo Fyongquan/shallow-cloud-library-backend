@@ -173,7 +173,7 @@ public class PictureController {
         Long spaceId = picture.getSpaceId();
         boolean canViewByShareCode = pictureService.verifyPictureShareCode(picture, shareCode);
         if (spaceId != null) {
-            if (!canViewByShareCode) {
+            if (!canViewByShareCode && !isPublicVisible(picture)) {
                 User loginUser = userFeignClient.getLoginUser(request);
                 Space space = getSpaceById(spaceId);
                 ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
@@ -205,8 +205,8 @@ public class PictureController {
         ThrowUtils.throwIf(size > 20, ErrorCode.PARAMS_ERROR);
         Long spaceId = pictureQueryRequest.getSpaceId();
         if (spaceId == null) {
-            pictureQueryRequest.setNullSpaceId(true);
-            pictureQueryRequest.setReviewStatus(PictureReviewStatusEnum.PASS.getValue());
+            pictureQueryRequest.setNullSpaceId(false);
+            pictureQueryRequest.setPublicVisibleOnly(true);
         } else {
             User loginUser = userFeignClient.getLoginUser(request);
             Space space = getSpaceById(spaceId);
@@ -244,6 +244,9 @@ public class PictureController {
         Picture picture = new Picture();
         BeanUtils.copyProperties(pictureEditRequest, picture);
         picture.setTags(JSONUtil.toJsonStr(pictureEditRequest.getTags()));
+        if (pictureEditRequest.getPublishToPublic() != null) {
+            picture.setPublishToPublic(Boolean.TRUE.equals(pictureEditRequest.getPublishToPublic()) ? 1 : 0);
+        }
         picture.setEditTime(new Date());
         pictureService.validPicture(picture);
         User loginUser = userFeignClient.getLoginUser(request);
@@ -251,6 +254,10 @@ public class PictureController {
         Picture oldPicture = pictureService.getById(id);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
         checkPicturePermission(loginUser, oldPicture, SpaceUserPermissionConstant.PICTURE_EDIT);
+        picture.setSpaceId(oldPicture.getSpaceId());
+        if (picture.getPublishToPublic() == null) {
+            picture.setPublishToPublic(oldPicture.getPublishToPublic());
+        }
         pictureService.fillReviewParams(picture, loginUser);
         boolean result = pictureService.updateById(picture);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
@@ -348,11 +355,13 @@ public class PictureController {
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR);
         Long spaceId = picture.getSpaceId();
         if (spaceId != null) {
-            User loginUser = userFeignClient.getLoginUser(request);
-            Space space = getSpaceById(spaceId);
-            ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
-            ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, SpaceUserPermissionConstant.PICTURE_VIEW),
-                    ErrorCode.NO_AUTH_ERROR);
+            if (!isPublicVisible(picture)) {
+                User loginUser = userFeignClient.getLoginUser(request);
+                Space space = getSpaceById(spaceId);
+                ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+                ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, SpaceUserPermissionConstant.PICTURE_VIEW),
+                        ErrorCode.NO_AUTH_ERROR);
+            }
         } else {
             checkPublicPictureVisible(picture, request);
         }
@@ -378,7 +387,8 @@ public class PictureController {
             ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, needPermission), ErrorCode.NO_AUTH_ERROR);
             return;
         }
-        if (!UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole())) {
+        boolean isOwner = loginUser.getId() != null && loginUser.getId().equals(picture.getUserId());
+        if (!UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole()) && !isOwner) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
         }
     }
@@ -409,7 +419,7 @@ public class PictureController {
     }
 
     private void checkPublicPictureVisible(Picture picture, HttpServletRequest request) {
-        if (PictureReviewStatusEnum.PASS.getValue().equals(picture.getReviewStatus())) {
+        if (isPublicVisible(picture)) {
             return;
         }
         try {
@@ -419,5 +429,17 @@ public class PictureController {
         } catch (RuntimeException e) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
         }
+    }
+
+    private boolean isPublicVisible(Picture picture) {
+        if (picture == null || picture.getReviewStatus() == null) {
+            return false;
+        }
+        if (picture.getSpaceId() == null) {
+            return PictureReviewStatusEnum.PASS.getValue().equals(picture.getReviewStatus());
+        }
+        return picture.getPublishToPublic() != null
+                && picture.getPublishToPublic() == 1
+                && PictureReviewStatusEnum.PASS.getValue().equals(picture.getReviewStatus());
     }
 }

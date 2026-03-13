@@ -1,8 +1,8 @@
 -- 创建库
-create database if not exists shallow_cloud_library;
+create database if not exists `shallow-cloud-library`;
 
 -- 切换库
-use shallow_cloud_library;
+use `shallow-cloud-library`;
 
 -- 用户表
 create table if not exists user
@@ -62,6 +62,11 @@ CREATE INDEX idx_reviewStatus ON picture (reviewStatus);
 ALTER TABLE picture
     -- 添加新列
     ADD COLUMN thumbnailUrl varchar(512) NULL COMMENT '缩略图 url';
+
+ALTER TABLE picture
+    ADD COLUMN publishToPublic tinyint default 0 not null comment '是否同步到公共图库：0-否 1-是';
+
+CREATE INDEX idx_publishToPublic ON picture (publishToPublic);
 
 
 -- 空间表

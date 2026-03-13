@@ -65,6 +65,10 @@ public class PictureQueryRequest extends PageRequest implements Serializable {
 
     private Boolean nullSpaceId;
 
+    private Boolean publishToPublic;
+
+    private Boolean publicVisibleOnly;
+
     private Date startEditTime;
 
     private Date endEditTime;

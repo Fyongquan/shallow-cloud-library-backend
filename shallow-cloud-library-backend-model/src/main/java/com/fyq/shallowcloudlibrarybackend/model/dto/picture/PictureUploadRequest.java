@@ -24,6 +24,8 @@ public class PictureUploadRequest implements Serializable {
 
     private String picName;
 
+    private Boolean publishToPublic;
+
     /**
      * 图片地址
      */
