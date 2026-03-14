@@ -343,8 +343,14 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 .ge(ObjUtil.isNotEmpty(startEditTime), "editTime", startEditTime)
                 .lt(ObjUtil.isNotEmpty(endEditTime), "editTime", endEditTime);
         if (Boolean.TRUE.equals(publicVisibleOnly)) {
-            queryWrapper.and(qw -> qw.eq("reviewStatus", PictureReviewStatusEnum.PASS.getValue())
-                    .and(publicQw -> publicQw.eq("publishToPublic", 1).or().isNull("spaceId")));
+            if (spaceId != null) {
+                // In space page, filter pictures that are marked to sync to public gallery.
+                queryWrapper.eq("publishToPublic", 1);
+            } else {
+                // In public gallery, only list pictures that are actually visible to public users.
+                queryWrapper.and(qw -> qw.eq("reviewStatus", PictureReviewStatusEnum.PASS.getValue())
+                        .and(publicQw -> publicQw.eq("publishToPublic", 1).or().isNull("spaceId")));
+            }
         }
         // JSON 数组查询
         if (CollUtil.isNotEmpty(tags)) {
