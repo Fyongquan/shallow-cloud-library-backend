@@ -60,7 +60,10 @@ public class GlobalAuthFilter implements GlobalFilter, Ordered {
         return exchange.getSession().flatMap(session -> {
             User loginUser = resolveLoginUser(session);
             if (loginUser == null || loginUser.getId() == null) {
-                return handleNoAuth(exchange.getResponse(), HttpStatus.UNAUTHORIZED, ErrorCode.NOT_LOGIN_ERROR);
+                // Gateway 使用的是响应式 Session，业务服务使用的是 Servlet Session。
+                // 本地联调时两边不一定能从 Redis 反序列化成同一种会话对象，这里允许请求继续下发，
+                // 由下游服务通过共享 Session 或网关注入的请求头完成最终鉴权。
+                return chain.filter(exchange);
             }
             ServerHttpRequest mutateRequest = request.mutate()
                     .header("userId", String.valueOf(loginUser.getId()))

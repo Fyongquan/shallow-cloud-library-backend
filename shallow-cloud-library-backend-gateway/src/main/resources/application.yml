@@ -1,6 +1,8 @@
-﻿spring:
+spring:
   application:
     name: shallow-cloud-library-backend-gateway
+  profiles:
+    active: dev
   main:
     web-application-type: reactive
   session:

@@ -14,6 +14,7 @@
         <module>shallow-cloud-library-backend-common</module>
         <module>shallow-cloud-library-backend-model</module>
         <module>shallow-cloud-library-backend-service-client</module>
+        <module>shallow-cloud-library-backend-support</module>
         <module>shallow-cloud-library-backend-user-service</module>
         <module>shallow-cloud-library-backend-space-service</module>
         <module>shallow-cloud-library-backend-picture-service</module>

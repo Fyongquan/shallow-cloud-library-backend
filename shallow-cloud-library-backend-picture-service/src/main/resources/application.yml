@@ -1,4 +1,5 @@
-﻿server:
+server:
+  address: 0.0.0.0
   port: 8123
   servlet:
     context-path: /api
@@ -8,3 +9,26 @@
 spring:
   application:
     name: shallow-cloud-library-backend-picture-service
+  profiles:
+    active: dev
+  session:
+    store-type: redis
+    timeout: 2592000
+  servlet:
+    multipart:
+      max-file-size: 10MB
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: false
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      logic-delete-field: isDelete
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+picture:
+  share:
+    secret: fyq_sazhi
+    defaultExpireDays: 7
+knife4j:
+  enable: true

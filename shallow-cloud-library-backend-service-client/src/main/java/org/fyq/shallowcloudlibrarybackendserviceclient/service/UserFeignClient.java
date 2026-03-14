@@ -1,10 +1,12 @@
 package org.fyq.shallowcloudlibrarybackendserviceclient.service;
 
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
+import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.BeanUtils;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.util.StringUtils;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @FeignClient(name = "shallow-cloud-library-backend-user-service", path = "/api/inner")
@@ -40,6 +43,27 @@ public interface UserFeignClient {
         String userIdStr = request.getHeader("userId");
         String userAccount = request.getHeader("userAccount");
         String userRole = request.getHeader("userRole");
+        if (StringUtils.hasText(userIdStr)) {
+            return buildUser(userIdStr, userAccount, userRole);
+        }
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            Object loginUserObj = session.getAttribute(UserConstant.USER_LOGIN_STATE);
+            if (loginUserObj instanceof User user && user.getId() != null) {
+                return user;
+            }
+            if (loginUserObj instanceof Map<?, ?> userMap) {
+                return buildUser(
+                        userMap.get("id") == null ? null : String.valueOf(userMap.get("id")),
+                        userMap.get("userAccount") == null ? null : String.valueOf(userMap.get("userAccount")),
+                        userMap.get("userRole") == null ? null : String.valueOf(userMap.get("userRole"))
+                );
+            }
+        }
+        throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
+    }
+
+    default User buildUser(String userIdStr, String userAccount, String userRole) {
         if (!StringUtils.hasText(userIdStr)) {
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
         }
@@ -50,7 +74,7 @@ public interface UserFeignClient {
             currentUser.setUserRole(userRole);
             return currentUser;
         } catch (NumberFormatException e) {
-            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "用户信息格式错误");
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "Invalid user identity format");
         }
     }
 

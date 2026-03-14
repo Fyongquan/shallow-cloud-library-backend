@@ -27,6 +27,11 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
+            <groupId>org.fyq</groupId>
+            <artifactId>shallow-cloud-library-backend-support</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
@@ -101,77 +106,6 @@
 
     <build>
         <plugins>
-            <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>build-helper-maven-plugin</artifactId>
-                <version>3.5.0</version>
-                <executions>
-                    <execution>
-                        <id>add-parent-source</id>
-                        <phase>generate-sources</phase>
-                        <goals>
-                            <goal>add-source</goal>
-                        </goals>
-                        <configuration>
-                            <sources>
-                                <source>${project.parent.basedir}/src/main/java</source>
-                            </sources>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>add-parent-resource</id>
-                        <phase>generate-resources</phase>
-                        <goals>
-                            <goal>add-resource</goal>
-                        </goals>
-                        <configuration>
-                            <resources>
-                                <resource>
-                                    <directory>${project.parent.basedir}/src/main/resources</directory>
-                                    <excludes>
-                                        <exclude>application*.yml</exclude>
-                                    </excludes>
-                                </resource>
-                            </resources>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <configuration>
-                    <includes>
-                        <include>org/fyq/shallowcloudlibrarybackendspaceservice/**</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/annotation/**</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/aop/**</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/api/**</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/common/**</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/constant/**</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/config/CorsConfig.java</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/config/CosClientConfig.java</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/config/JsonConfig.java</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/config/MybatisPlusConfig.java</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/controller/SpaceController.java</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/controller/SpaceUserController.java</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/controller/SpaceAnalyzeController.java</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/exception/**</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/manager/**</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/mapper/**</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/model/**</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/service/**</include>
-                        <include>com/fyq/shallowcloudlibrarybackend/utils/**</include>
-                    </includes>
-                    <excludes>
-                        <exclude>com/fyq/shallowcloudlibrarybackend/controller/PictureController.java</exclude>
-                        <exclude>com/fyq/shallowcloudlibrarybackend/controller/FileController.java</exclude>
-                        <exclude>com/fyq/shallowcloudlibrarybackend/controller/MainController.java</exclude>
-                        <exclude>com/fyq/shallowcloudlibrarybackend/controller/UserController.java</exclude>
-                        <exclude>com/fyq/shallowcloudlibrarybackend/config/WebSocketConfig.java</exclude>
-                        <exclude>com/fyq/shallowcloudlibrarybackend/websocket/**</exclude>
-                    </excludes>
-                </configuration>
-            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
