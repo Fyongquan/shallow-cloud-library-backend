@@ -37,8 +37,12 @@ import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.enums.PictureReviewStatusEnum;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureShareVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureTagCategory;
+import com.fyq.shallowcloudlibrarybackend.model.vo.PictureInteractVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureVO;
+import com.fyq.shallowcloudlibrarybackend.service.PictureCommentService;
+import com.fyq.shallowcloudlibrarybackend.service.PictureFavorService;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
+import com.fyq.shallowcloudlibrarybackend.service.ThumbService;
 import org.fyq.shallowcloudlibrarybackendserviceclient.model.SpacePermissionCheckRequest;
 import org.fyq.shallowcloudlibrarybackendserviceclient.model.SpaceStatsUpdateRequest;
 import org.fyq.shallowcloudlibrarybackendserviceclient.service.SpaceFeignClient;
@@ -69,13 +73,20 @@ public class PictureController {
     private final UserFeignClient userFeignClient;
     private final SpaceFeignClient spaceFeignClient;
     private final AliYunAiApi aliYunAiApi;
+    private final ThumbService thumbService;
+    private final PictureFavorService pictureFavorService;
+    private final PictureCommentService pictureCommentService;
 
     public PictureController(PictureService pictureService, UserFeignClient userFeignClient, SpaceFeignClient spaceFeignClient,
-                             AliYunAiApi aliYunAiApi) {
+                             AliYunAiApi aliYunAiApi, ThumbService thumbService,
+                             PictureFavorService pictureFavorService, PictureCommentService pictureCommentService) {
         this.pictureService = pictureService;
         this.userFeignClient = userFeignClient;
         this.spaceFeignClient = spaceFeignClient;
         this.aliYunAiApi = aliYunAiApi;
+        this.thumbService = thumbService;
+        this.pictureFavorService = pictureFavorService;
+        this.pictureCommentService = pictureCommentService;
     }
 
     @PostMapping("/upload")
@@ -370,6 +381,30 @@ public class PictureController {
         }
         List<ImageSearchResult> resultList = ImageSearchApiFacade.searchImage(picture.getUrl());
         return ResultUtils.success(resultList);
+    }
+
+    @GetMapping("/interact/status")
+    public BaseResponse<PictureInteractVO> getPictureInteractStatus(@RequestParam("pictureId") Long pictureId,
+                                                                    HttpServletRequest request) {
+        ThrowUtils.throwIf(pictureId == null || pictureId <= 0, ErrorCode.PARAMS_ERROR);
+        Picture picture = pictureService.getById(pictureId);
+        ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
+        PictureInteractVO pictureInteractVO = new PictureInteractVO();
+        pictureInteractVO.setPictureId(pictureId);
+        pictureInteractVO.setThumbCount(thumbService.countByPictureId(pictureId));
+        pictureInteractVO.setFavorCount(pictureFavorService.countByPictureId(pictureId));
+        pictureInteractVO.setCommentCount(pictureCommentService.countByPictureId(pictureId));
+        pictureInteractVO.setThumbed(false);
+        pictureInteractVO.setFavored(false);
+        try {
+            User loginUser = userFeignClient.getLoginUser(request);
+            pictureInteractVO.setThumbed(thumbService.hasThumb(pictureId, loginUser.getId()));
+            pictureInteractVO.setFavored(pictureFavorService.hasFavor(pictureId, loginUser.getId()));
+        } catch (RuntimeException ignored) {
+            pictureInteractVO.setThumbed(false);
+            pictureInteractVO.setFavored(false);
+        }
+        return ResultUtils.success(pictureInteractVO);
     }
 
     @GetMapping("/tag_category")

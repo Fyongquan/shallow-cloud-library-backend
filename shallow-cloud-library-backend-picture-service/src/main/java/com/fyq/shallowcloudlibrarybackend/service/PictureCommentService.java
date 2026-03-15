@@ -1,0 +1,19 @@
+package com.fyq.shallowcloudlibrarybackend.service;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.extension.service.IService;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureCommentQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.entity.PictureComment;
+import com.fyq.shallowcloudlibrarybackend.model.entity.User;
+import com.fyq.shallowcloudlibrarybackend.model.vo.PictureCommentVO;
+
+public interface PictureCommentService extends IService<PictureComment> {
+
+    PictureComment addComment(Long pictureId, String content, User loginUser);
+
+    boolean deleteComment(Long commentId, User loginUser);
+
+    Page<PictureCommentVO> listCommentVOByPage(PictureCommentQueryRequest queryRequest);
+
+    long countByPictureId(Long pictureId);
+}

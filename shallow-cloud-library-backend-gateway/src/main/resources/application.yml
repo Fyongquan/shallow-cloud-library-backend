@@ -20,6 +20,18 @@ spring:
           uri: lb://shallow-cloud-library-backend-picture-service
           predicates:
             - Path=/api/file/**
+        - id: shallow-cloud-library-backend-picture-service-comment
+          uri: lb://shallow-cloud-library-backend-picture-service
+          predicates:
+            - Path=/api/picture_comment/**
+        - id: shallow-cloud-library-backend-picture-service-thumb
+          uri: lb://shallow-cloud-library-backend-picture-service
+          predicates:
+            - Path=/api/thumb/**
+        - id: shallow-cloud-library-backend-picture-service-favor
+          uri: lb://shallow-cloud-library-backend-picture-service
+          predicates:
+            - Path=/api/picture_favor/**
         - id: shallow-cloud-library-backend-picture-service-websocket
           uri: lb:ws://shallow-cloud-library-backend-picture-service
           predicates:
