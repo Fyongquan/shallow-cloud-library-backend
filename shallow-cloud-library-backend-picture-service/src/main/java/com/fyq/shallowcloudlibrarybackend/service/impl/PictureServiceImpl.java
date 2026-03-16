@@ -640,6 +640,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 || PictureReviewStatusEnum.REVIEWING.equals(reviewStatusEnum), ErrorCode.PARAMS_ERROR);
         Picture oldPicture = this.getById(id);
         ThrowUtils.throwIf(oldPicture == null, ErrorCode.NOT_FOUND_ERROR);
+        boolean needPublicReview = oldPicture.getSpaceId() == null || isPublishToPublic(oldPicture);
+        ThrowUtils.throwIf(!needPublicReview, ErrorCode.OPERATION_ERROR, "该图片未同步公共图库，无需审核");
         ThrowUtils.throwIf(reviewStatus.equals(oldPicture.getReviewStatus()), ErrorCode.PARAMS_ERROR, "请勿重复审核");
         Picture updatePicture = new Picture();
         updatePicture.setId(id);
