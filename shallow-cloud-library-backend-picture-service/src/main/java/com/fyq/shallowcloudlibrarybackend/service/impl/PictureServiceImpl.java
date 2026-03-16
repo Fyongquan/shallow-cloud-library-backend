@@ -311,6 +311,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         Boolean nullSpaceId = pictureQueryRequest.getNullSpaceId();
         Boolean publishToPublic = pictureQueryRequest.getPublishToPublic();
         Boolean publicVisibleOnly = pictureQueryRequest.getPublicVisibleOnly();
+        Boolean favorOnly = pictureQueryRequest.getFavorOnly();
+        Long favorUserId = pictureQueryRequest.getFavorUserId();
         Date startEditTime = pictureQueryRequest.getStartEditTime();
         Date endEditTime = pictureQueryRequest.getEndEditTime();
         String sortField = pictureQueryRequest.getSortField();
@@ -342,6 +344,11 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 .eq(ObjUtil.isNotEmpty(reviewerId), "reviewerId", reviewerId)
                 .ge(ObjUtil.isNotEmpty(startEditTime), "editTime", startEditTime)
                 .lt(ObjUtil.isNotEmpty(endEditTime), "editTime", endEditTime);
+        if (Boolean.TRUE.equals(favorOnly)) {
+            ThrowUtils.throwIf(favorUserId == null || favorUserId <= 0, ErrorCode.PARAMS_ERROR);
+            queryWrapper.inSql("id", "SELECT pictureId FROM picture_favor WHERE userId = "
+                    + favorUserId + " AND isDelete = 0");
+        }
         if (Boolean.TRUE.equals(publicVisibleOnly)) {
             if (spaceId != null) {
                 // In space page, filter pictures that are marked to sync to public gallery.

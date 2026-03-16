@@ -217,6 +217,10 @@ public class PictureController {
         long current = pictureQueryRequest.getCurrent();
         long size = pictureQueryRequest.getPageSize();
         ThrowUtils.throwIf(size > 20, ErrorCode.PARAMS_ERROR);
+        if (Boolean.TRUE.equals(pictureQueryRequest.getFavorOnly())) {
+            User loginUser = userFeignClient.getLoginUser(request);
+            pictureQueryRequest.setFavorUserId(loginUser.getId());
+        }
         Long spaceId = pictureQueryRequest.getSpaceId();
         if (spaceId == null) {
             pictureQueryRequest.setNullSpaceId(false);

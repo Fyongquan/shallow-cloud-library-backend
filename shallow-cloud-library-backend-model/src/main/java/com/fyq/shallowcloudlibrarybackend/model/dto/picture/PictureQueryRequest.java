@@ -69,6 +69,16 @@ public class PictureQueryRequest extends PageRequest implements Serializable {
 
     private Boolean publicVisibleOnly;
 
+    /**
+     * 是否仅查看当前登录用户已收藏的图片
+     */
+    private Boolean favorOnly;
+
+    /**
+     * 收藏筛选对应的用户 id（由后端根据登录态填充）
+     */
+    private Long favorUserId;
+
     private Date startEditTime;
 
     private Date endEditTime;
