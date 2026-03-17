@@ -22,6 +22,7 @@ import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.manager.FileManager;
+import com.fyq.shallowcloudlibrarybackend.manager.UserMessageManager;
 import com.fyq.shallowcloudlibrarybackend.mapper.PictureMapper;
 import com.fyq.shallowcloudlibrarybackend.model.dto.file.UploadPictureResult;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.CreatePictureOutPaintingTaskRequest;
@@ -83,6 +84,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     private final UserFeignClient userFeignClient;
     private final SpaceFeignClient spaceFeignClient;
     private final AliYunAiApi aliYunAiApi;
+    private final UserMessageManager userMessageManager;
 
     @Value("${picture.share.secret:shallow-cloud-library-share-secret}")
     private String pictureShareSecret;
@@ -91,11 +93,13 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     private Integer defaultShareExpireDays;
 
     public PictureServiceImpl(FileManager fileManager, UserFeignClient userFeignClient,
-                              SpaceFeignClient spaceFeignClient, AliYunAiApi aliYunAiApi) {
+                              SpaceFeignClient spaceFeignClient, AliYunAiApi aliYunAiApi,
+                              UserMessageManager userMessageManager) {
         this.fileManager = fileManager;
         this.userFeignClient = userFeignClient;
         this.spaceFeignClient = spaceFeignClient;
         this.aliYunAiApi = aliYunAiApi;
+        this.userMessageManager = userMessageManager;
     }
 
 
@@ -651,6 +655,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         updatePicture.setReviewTime(new Date());
         boolean result = this.updateById(updatePicture);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        userMessageManager.sendReviewNotification(oldPicture, reviewStatus,
+                pictureReviewRequest.getReviewMessage(), loginUser.getId());
     }
 
     @Override

@@ -1,11 +1,12 @@
--- 创建库
+﻿-- 鍒涘缓搴?
 create database if not exists `shallow-cloud-library`;
 
--- 切换库
+-- 鍒囨崲搴?
 use `shallow-cloud-library`;
 
--- 如果表已存在则删除（注意：这会清空表内数据）
+-- 濡傛灉琛ㄥ凡瀛樺湪鍒欏垹闄わ紙娉ㄦ剰锛氳繖浼氭竻绌鸿〃鍐呮暟鎹級
 drop table if exists picture_comment;
+drop table if exists message;
 drop table if exists picture_favor;
 drop table if exists thumb;
 drop table if exists space_user;
@@ -13,77 +14,77 @@ drop table if exists picture;
 drop table if exists space;
 drop table if exists user;
 
--- 1. 用户表
+-- 1. 鐢ㄦ埛琛?
 create table if not exists user
 (
     id            bigint auto_increment comment 'id' primary key,
-    userAccount   varchar(256)                           not null comment '账号',
-    userPassword  varchar(512)                           not null comment '密码',
-    userName      varchar(256)                           null comment '用户昵称',
-    userAvatar    varchar(1024)                          null comment '用户头像',
-    userProfile   varchar(512)                           null comment '用户简介',
-    userRole      varchar(256) default 'user'            not null comment '用户角色：user/admin',
-    vipExpireTime datetime                               null comment '会员过期时间',
-    vipCode       varchar(128)                           null comment '会员兑换码',
-    vipNumber     bigint                                 null comment '会员编号',
-    editTime      datetime     default CURRENT_TIMESTAMP not null comment '编辑时间',
-    createTime    datetime     default CURRENT_TIMESTAMP not null comment '创建时间',
-    updateTime    datetime     default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
-    isDelete      tinyint      default 0                 not null comment '是否删除',
+    userAccount   varchar(256)                           not null comment '璐﹀彿',
+    userPassword  varchar(512)                           not null comment '瀵嗙爜',
+    userName      varchar(256)                           null comment '鐢ㄦ埛鏄电О',
+    userAvatar    varchar(1024)                          null comment '鐢ㄦ埛澶村儚',
+    userProfile   varchar(512)                           null comment '鐢ㄦ埛绠€浠?,
+    userRole      varchar(256) default 'user'            not null comment '鐢ㄦ埛瑙掕壊锛歶ser/admin',
+    vipExpireTime datetime                               null comment '浼氬憳杩囨湡鏃堕棿',
+    vipCode       varchar(128)                           null comment '浼氬憳鍏戞崲鐮?,
+    vipNumber     bigint                                 null comment '浼氬憳缂栧彿',
+    editTime      datetime     default CURRENT_TIMESTAMP not null comment '缂栬緫鏃堕棿',
+    createTime    datetime     default CURRENT_TIMESTAMP not null comment '鍒涘缓鏃堕棿',
+    updateTime    datetime     default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '鏇存柊鏃堕棿',
+    isDelete      tinyint      default 0                 not null comment '鏄惁鍒犻櫎',
     UNIQUE KEY uk_userAccount (userAccount),
     INDEX idx_userName (userName)
-) comment '用户' collate = utf8mb4_unicode_ci;
+) comment '鐢ㄦ埛' collate = utf8mb4_unicode_ci;
 
--- 2. 空间表
+-- 2. 绌洪棿琛?
 create table if not exists space
 (
     id         bigint comment 'id' primary key,
-    spaceName  varchar(128)                       null comment '空间名称',
-    spaceLevel int      default 0                 null comment '空间级别：0-普通版 1-专业版 2-旗舰版',
-    spaceType  int      default 0                 not null comment '空间类型：0-私有 1-团队',
-    maxSize    bigint   default 0                 null comment '空间图片的最大总大小',
-    maxCount   bigint   default 0                 null comment '空间图片的最大数量',
-    totalSize  bigint   default 0                 null comment '当前空间下图片的总大小',
-    totalCount bigint   default 0                 null comment '当前空间下的图片数量',
-    userId     bigint                             not null comment '创建用户 id',
-    createTime datetime default CURRENT_TIMESTAMP not null comment '创建时间',
-    editTime   datetime default CURRENT_TIMESTAMP not null comment '编辑时间',
-    updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
-    isDelete   tinyint  default 0                 not null comment '是否删除',
+    spaceName  varchar(128)                       null comment '绌洪棿鍚嶇О',
+    spaceLevel int      default 0                 null comment '绌洪棿绾у埆锛?-鏅€氱増 1-涓撲笟鐗?2-鏃楄埌鐗?,
+    spaceType  int      default 0                 not null comment '绌洪棿绫诲瀷锛?-绉佹湁 1-鍥㈤槦',
+    maxSize    bigint   default 0                 null comment '绌洪棿鍥剧墖鐨勬渶澶ф€诲ぇ灏?,
+    maxCount   bigint   default 0                 null comment '绌洪棿鍥剧墖鐨勬渶澶ф暟閲?,
+    totalSize  bigint   default 0                 null comment '褰撳墠绌洪棿涓嬪浘鐗囩殑鎬诲ぇ灏?,
+    totalCount bigint   default 0                 null comment '褰撳墠绌洪棿涓嬬殑鍥剧墖鏁伴噺',
+    userId     bigint                             not null comment '鍒涘缓鐢ㄦ埛 id',
+    createTime datetime default CURRENT_TIMESTAMP not null comment '鍒涘缓鏃堕棿',
+    editTime   datetime default CURRENT_TIMESTAMP not null comment '缂栬緫鏃堕棿',
+    updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '鏇存柊鏃堕棿',
+    isDelete   tinyint  default 0                 not null comment '鏄惁鍒犻櫎',
     index idx_userId (userId),
     index idx_spaceName (spaceName),
     index idx_spaceLevel (spaceLevel),
     index idx_spaceType (spaceType)
-) comment '空间' collate = utf8mb4_unicode_ci;
+) comment '绌洪棿' collate = utf8mb4_unicode_ci;
 
--- 3. 图片表
+-- 3. 鍥剧墖琛?
 create table if not exists picture
 (
     id              bigint auto_increment comment 'id' primary key,
-    url             varchar(512)                       not null comment '图片 url',
-    thumbnailUrl    varchar(512)                       null comment '缩略图 url',
-    name            varchar(128)                       not null comment '图片名称',
-    introduction    varchar(512)                       null comment '简介',
-    category        varchar(64)                        null comment '分类',
-    tags            varchar(512)                       null comment '标签（JSON 数组）',
-    picSize         bigint                             null comment '图片体积',
-    picWidth        int                                null comment '图片宽度',
-    picHeight       int                                null comment '图片高度',
-    picScale        double                             null comment '图片宽高比例',
-    picFormat       varchar(32)                        null comment '图片格式',
-    picColor        varchar(16)                        null comment '图片主色调',
-    picColorPalette text                               null comment '图片代表色调色盘（JSON 数组）',
-    reviewStatus    int      default 0                 not null comment '审核状态：0-待审核; 1-通过; 2-拒绝',
-    reviewMessage   varchar(512)                       null comment '审核信息',
-    reviewerId      bigint                             null comment '审核人 ID',
-    reviewTime      datetime                           null comment '审核时间',
-    publishToPublic tinyint  default 0                 not null comment '是否同步到公共图库：0-否 1-是',
-    spaceId         bigint                             null comment '空间 id（为空表示公共空间）',
-    userId          bigint                             not null comment '创建用户 id',
-    createTime      datetime default CURRENT_TIMESTAMP not null comment '创建时间',
-    editTime        datetime default CURRENT_TIMESTAMP not null comment '编辑时间',
-    updateTime      datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
-    isDelete        tinyint  default 0                 not null comment '是否删除',
+    url             varchar(512)                       not null comment '鍥剧墖 url',
+    thumbnailUrl    varchar(512)                       null comment '缂╃暐鍥?url',
+    name            varchar(128)                       not null comment '鍥剧墖鍚嶇О',
+    introduction    varchar(512)                       null comment '绠€浠?,
+    category        varchar(64)                        null comment '鍒嗙被',
+    tags            varchar(512)                       null comment '鏍囩锛圝SON 鏁扮粍锛?,
+    picSize         bigint                             null comment '鍥剧墖浣撶Н',
+    picWidth        int                                null comment '鍥剧墖瀹藉害',
+    picHeight       int                                null comment '鍥剧墖楂樺害',
+    picScale        double                             null comment '鍥剧墖瀹介珮姣斾緥',
+    picFormat       varchar(32)                        null comment '鍥剧墖鏍煎紡',
+    picColor        varchar(16)                        null comment '鍥剧墖涓昏壊璋?,
+    picColorPalette text                               null comment '鍥剧墖浠ｈ〃鑹茶皟鑹茬洏锛圝SON 鏁扮粍锛?,
+    reviewStatus    int      default 0                 not null comment '瀹℃牳鐘舵€侊細0-寰呭鏍? 1-閫氳繃; 2-鎷掔粷',
+    reviewMessage   varchar(512)                       null comment '瀹℃牳淇℃伅',
+    reviewerId      bigint                             null comment '瀹℃牳浜?ID',
+    reviewTime      datetime                           null comment '瀹℃牳鏃堕棿',
+    publishToPublic tinyint  default 0                 not null comment '鏄惁鍚屾鍒板叕鍏卞浘搴擄細0-鍚?1-鏄?,
+    spaceId         bigint                             null comment '绌洪棿 id锛堜负绌鸿〃绀哄叕鍏辩┖闂达級',
+    userId          bigint                             not null comment '鍒涘缓鐢ㄦ埛 id',
+    createTime      datetime default CURRENT_TIMESTAMP not null comment '鍒涘缓鏃堕棿',
+    editTime        datetime default CURRENT_TIMESTAMP not null comment '缂栬緫鏃堕棿',
+    updateTime      datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '鏇存柊鏃堕棿',
+    isDelete        tinyint  default 0                 not null comment '鏄惁鍒犻櫎',
     INDEX idx_name (name),
     INDEX idx_introduction (introduction),
     INDEX idx_category (category),
@@ -92,60 +93,83 @@ create table if not exists picture
     INDEX idx_reviewStatus (reviewStatus),
     INDEX idx_publishToPublic (publishToPublic),
     INDEX idx_spaceId (spaceId)
-) comment '图片' collate = utf8mb4_unicode_ci;
+) comment '鍥剧墖' collate = utf8mb4_unicode_ci;
 
--- 4. 空间成员关联表
+-- 4. 绌洪棿鎴愬憳鍏宠仈琛?
 create table if not exists space_user
 (
     id         bigint auto_increment comment 'id' primary key,
-    spaceId    bigint                             not null comment '空间 id',
-    userId     bigint                             not null comment '用户 id',
-    spaceRole  varchar(128) default 'viewer'      null comment '空间角色：viewer/editor/admin',
-    createTime datetime     default CURRENT_TIMESTAMP not null comment '创建时间',
-    updateTime datetime     default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
+    spaceId    bigint                             not null comment '绌洪棿 id',
+    userId     bigint                             not null comment '鐢ㄦ埛 id',
+    spaceRole  varchar(128) default 'viewer'      null comment '绌洪棿瑙掕壊锛歷iewer/editor/admin',
+    createTime datetime     default CURRENT_TIMESTAMP not null comment '鍒涘缓鏃堕棿',
+    updateTime datetime     default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '鏇存柊鏃堕棿',
     UNIQUE KEY uk_spaceId_userId (spaceId, userId),
     INDEX idx_spaceId (spaceId),
     INDEX idx_userId (userId)
-) comment '空间用户关联' collate = utf8mb4_unicode_ci;
+) comment '绌洪棿鐢ㄦ埛鍏宠仈' collate = utf8mb4_unicode_ci;
 
--- 5. 图片点赞表
+-- 5. 鍥剧墖鐐硅禐琛?
 create table if not exists thumb
 (
     id         bigint comment 'id' primary key,
-    userId     bigint                             not null comment '用户 id',
-    pictureId  bigint                             not null comment '图片 id',
-    createTime datetime default CURRENT_TIMESTAMP not null comment '创建时间',
-    updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
-    isDelete   tinyint  default 0                 not null comment '是否删除',
+    userId     bigint                             not null comment '鐢ㄦ埛 id',
+    pictureId  bigint                             not null comment '鍥剧墖 id',
+    createTime datetime default CURRENT_TIMESTAMP not null comment '鍒涘缓鏃堕棿',
+    updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '鏇存柊鏃堕棿',
+    isDelete   tinyint  default 0                 not null comment '鏄惁鍒犻櫎',
     unique key uk_userId_pictureId (userId, pictureId),
     index idx_pictureId (pictureId),
     index idx_userId (userId)
-) comment '图片点赞' collate = utf8mb4_unicode_ci;
+) comment '鍥剧墖鐐硅禐' collate = utf8mb4_unicode_ci;
 
--- 6. 图片收藏表
+-- 6. 鍥剧墖鏀惰棌琛?
 create table if not exists picture_favor
 (
     id         bigint comment 'id' primary key,
-    userId     bigint                             not null comment '用户 id',
-    pictureId  bigint                             not null comment '图片 id',
-    createTime datetime default CURRENT_TIMESTAMP not null comment '创建时间',
-    updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
-    isDelete   tinyint  default 0                 not null comment '是否删除',
+    userId     bigint                             not null comment '鐢ㄦ埛 id',
+    pictureId  bigint                             not null comment '鍥剧墖 id',
+    createTime datetime default CURRENT_TIMESTAMP not null comment '鍒涘缓鏃堕棿',
+    updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '鏇存柊鏃堕棿',
+    isDelete   tinyint  default 0                 not null comment '鏄惁鍒犻櫎',
     unique key uk_userId_pictureId (userId, pictureId),
     index idx_pictureId (pictureId),
     index idx_userId (userId)
-) comment '图片收藏' collate = utf8mb4_unicode_ci;
+) comment '鍥剧墖鏀惰棌' collate = utf8mb4_unicode_ci;
 
--- 7. 图片评论表
+-- 7. 鍥剧墖璇勮琛?
 create table if not exists picture_comment
 (
     id         bigint comment 'id' primary key,
-    userId     bigint                             not null comment '用户 id',
-    pictureId  bigint                             not null comment '图片 id',
-    content    varchar(1024)                      not null comment '评论内容',
-    createTime datetime default CURRENT_TIMESTAMP not null comment '创建时间',
-    updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
-    isDelete   tinyint  default 0                 not null comment '是否删除',
+    userId     bigint                             not null comment '鐢ㄦ埛 id',
+    pictureId  bigint                             not null comment '鍥剧墖 id',
+    content    varchar(1024)                      not null comment '璇勮鍐呭',
+    createTime datetime default CURRENT_TIMESTAMP not null comment '鍒涘缓鏃堕棿',
+    updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '鏇存柊鏃堕棿',
+    isDelete   tinyint  default 0                 not null comment '鏄惁鍒犻櫎',
     index idx_pictureId (pictureId),
     index idx_userId (userId)
-) comment '图片评论' collate = utf8mb4_unicode_ci;
+) comment '鍥剧墖璇勮' collate = utf8mb4_unicode_ci;
+-- 8. 用户消息表
+create table if not exists message
+(
+    id           bigint comment 'id' primary key,
+    userId       bigint                             not null comment '鎺ユ敹娑堟伅鐨勭敤鎴?id',
+    content      varchar(512)                       not null comment '娑堟伅鍐呭',
+    messageType  varchar(32)                        not null comment '娑堟伅绫诲瀷锛歭ike/favor/comment/system',
+    messageState tinyint  default 0                 not null comment '娑堟伅鐘舵€侊細0-鏈 1-宸茶',
+    senderId     bigint                             null comment '鍙戦€佽€呯敤鎴?id',
+    pictureId    bigint                             null comment '鍏宠仈鍥剧墖 id',
+    commentId    bigint                             null comment '鍏宠仈璇勮 id',
+    createTime   datetime default CURRENT_TIMESTAMP not null comment '鍒涘缓鏃堕棿',
+    updateTime   datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '鏇存柊鏃堕棿',
+    isDelete     tinyint  default 0                 not null comment '鏄惁鍒犻櫎',
+    index idx_userId (userId),
+    index idx_messageState (messageState),
+    index idx_messageType (messageType),
+    index idx_createTime (createTime)
+) comment '鐢ㄦ埛娑堟伅' collate = utf8mb4_unicode_ci;
+
+
+
+

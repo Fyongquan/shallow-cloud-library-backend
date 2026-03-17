@@ -3,6 +3,7 @@ package org.fyq.shallowcloudlibrarybackendserviceclient.service;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.constant.AuthConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
+import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserMessageAddRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,6 +29,9 @@ public interface UserFeignClient {
 
     @PostMapping("/list/ids")
     List<User> listByIds(@RequestBody Set<Long> userIdSet);
+
+    @PostMapping("/message/add")
+    Boolean addMessage(@RequestBody UserMessageAddRequest addRequest);
 
     default User getLoginUser(HttpServletRequest request) {
         User currentUser = getUserFromRequest(request);

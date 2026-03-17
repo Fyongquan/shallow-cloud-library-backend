@@ -3,6 +3,7 @@ package com.fyq.shallowcloudlibrarybackend.service.impl;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
+import com.fyq.shallowcloudlibrarybackend.manager.UserMessageManager;
 import com.fyq.shallowcloudlibrarybackend.mapper.PictureFavorMapper;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.PictureFavor;
@@ -16,13 +17,16 @@ public class PictureFavorServiceImpl extends ServiceImpl<PictureFavorMapper, Pic
 
     private final PictureService pictureService;
 
-    public PictureFavorServiceImpl(PictureService pictureService) {
+    private final UserMessageManager userMessageManager;
+
+    public PictureFavorServiceImpl(PictureService pictureService, UserMessageManager userMessageManager) {
         this.pictureService = pictureService;
+        this.userMessageManager = userMessageManager;
     }
 
     @Override
     public boolean doFavor(Long pictureId, User loginUser) {
-        validatePictureAndUser(pictureId, loginUser);
+        Picture picture = validatePictureAndUser(pictureId, loginUser);
         boolean exists = this.lambdaQuery()
                 .eq(PictureFavor::getPictureId, pictureId)
                 .eq(PictureFavor::getUserId, loginUser.getId())
@@ -33,7 +37,11 @@ public class PictureFavorServiceImpl extends ServiceImpl<PictureFavorMapper, Pic
         PictureFavor pictureFavor = new PictureFavor();
         pictureFavor.setPictureId(pictureId);
         pictureFavor.setUserId(loginUser.getId());
-        return this.save(pictureFavor);
+        boolean result = this.save(pictureFavor);
+        if (result) {
+            userMessageManager.sendFavorNotification(picture, loginUser.getId());
+        }
+        return result;
     }
 
     @Override
@@ -66,10 +74,11 @@ public class PictureFavorServiceImpl extends ServiceImpl<PictureFavorMapper, Pic
                 .count();
     }
 
-    private void validatePictureAndUser(Long pictureId, User loginUser) {
+    private Picture validatePictureAndUser(Long pictureId, User loginUser) {
         ThrowUtils.throwIf(pictureId == null || pictureId <= 0, ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(loginUser == null || loginUser.getId() == null, ErrorCode.NOT_LOGIN_ERROR);
         Picture picture = pictureService.getById(pictureId);
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
+        return picture;
     }
 }

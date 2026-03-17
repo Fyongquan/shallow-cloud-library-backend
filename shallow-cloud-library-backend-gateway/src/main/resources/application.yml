@@ -12,6 +12,10 @@ spring:
           uri: lb://shallow-cloud-library-backend-user-service
           predicates:
             - Path=/api/user/**
+        - id: shallow-cloud-library-backend-user-service-message
+          uri: lb://shallow-cloud-library-backend-user-service
+          predicates:
+            - Path=/api/message/**
         - id: shallow-cloud-library-backend-picture-service
           uri: lb://shallow-cloud-library-backend-picture-service
           predicates:
