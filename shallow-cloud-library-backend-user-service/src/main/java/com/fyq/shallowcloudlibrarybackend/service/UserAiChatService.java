@@ -1,0 +1,20 @@
+package com.fyq.shallowcloudlibrarybackend.service;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatMessageQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatSessionQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.entity.User;
+import com.fyq.shallowcloudlibrarybackend.model.vo.ai.AiChatMessageVO;
+import com.fyq.shallowcloudlibrarybackend.model.vo.ai.AiChatSessionVO;
+
+public interface UserAiChatService {
+
+    String getNewChatId(String chatType, User loginUser);
+
+    String doChat(AiChatRequest chatRequest, User loginUser);
+
+    Page<AiChatSessionVO> listMyChatSessionByPage(AiChatSessionQueryRequest queryRequest, User loginUser);
+
+    Page<AiChatMessageVO> listChatMessageByPage(AiChatMessageQueryRequest queryRequest, User loginUser);
+}

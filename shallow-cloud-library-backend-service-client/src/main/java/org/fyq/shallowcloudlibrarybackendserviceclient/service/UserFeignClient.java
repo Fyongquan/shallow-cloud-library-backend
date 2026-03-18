@@ -18,6 +18,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * @author FuYongquan
+ */
 @FeignClient(name = "shallow-cloud-library-backend-user-service", path = "/api/inner")
 public interface UserFeignClient {
 
