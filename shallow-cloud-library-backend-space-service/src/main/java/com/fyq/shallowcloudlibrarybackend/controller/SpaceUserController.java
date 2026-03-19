@@ -156,6 +156,9 @@ public class SpaceUserController {
         User loginUser = userFeignClient.getLoginUser(request);
         SpaceUser oldSpaceUser = spaceUserService.getById(deleteRequest.getId());
         ThrowUtils.throwIf(oldSpaceUser == null, ErrorCode.NOT_FOUND_ERROR);
+        ThrowUtils.throwIf(oldSpaceUser.getUserId() != null
+                        && oldSpaceUser.getUserId().equals(loginUser.getId()),
+                ErrorCode.OPERATION_ERROR, "不允许删除自己");
         Space space = spaceService.getById(oldSpaceUser.getSpaceId());
         ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
         ThrowUtils.throwIf(!canDeleteSpaceUser(loginUser, space), ErrorCode.NO_AUTH_ERROR, "仅空间管理员可移除成员");
