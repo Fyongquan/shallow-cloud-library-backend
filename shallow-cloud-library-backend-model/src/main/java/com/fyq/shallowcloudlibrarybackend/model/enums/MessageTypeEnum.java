@@ -8,6 +8,7 @@ public enum MessageTypeEnum {
     LIKE("点赞消息", "like"),
     FAVOR("收藏消息", "favor"),
     COMMENT("评论消息", "comment"),
+    SPACE_INVITE("空间邀请消息", "spaceInvite"),
     SYSTEM("系统消息", "system");
 
     private final String text;

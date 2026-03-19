@@ -3,6 +3,7 @@ package org.fyq.shallowcloudlibrarybackenduserservice.controller;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserMessageAddRequest;
+import com.fyq.shallowcloudlibrarybackend.model.entity.Message;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.MessageService;
@@ -52,5 +53,21 @@ public class UserInnerController {
         ThrowUtils.throwIf(addRequest == null || addRequest.getUserId() == null, ErrorCode.PARAMS_ERROR);
         messageService.addMessage(addRequest);
         return true;
+    }
+
+    @GetMapping("/message/get")
+    public Message getMessage(@RequestParam("messageId") Long messageId,
+                              @RequestParam("userId") Long userId) {
+        ThrowUtils.throwIf(messageId == null || messageId <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(userId == null || userId <= 0, ErrorCode.PARAMS_ERROR);
+        return messageService.getMessageByUser(messageId, userId);
+    }
+
+    @PostMapping("/message/read/by-user")
+    public Boolean readMessageByUser(@RequestParam("messageId") Long messageId,
+                                     @RequestParam("userId") Long userId) {
+        ThrowUtils.throwIf(messageId == null || messageId <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(userId == null || userId <= 0, ErrorCode.PARAMS_ERROR);
+        return messageService.markReadByUser(messageId, userId);
     }
 }

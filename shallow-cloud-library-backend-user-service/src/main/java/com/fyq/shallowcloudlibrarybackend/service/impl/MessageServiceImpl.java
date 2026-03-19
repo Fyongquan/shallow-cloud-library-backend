@@ -168,6 +168,27 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
         ThrowUtils.throwIf(!result, new BusinessException(ErrorCode.OPERATION_ERROR, "创建消息失败"));
     }
 
+    @Override
+    public Message getMessageByUser(Long id, Long userId) {
+        ThrowUtils.throwIf(id == null || id <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(userId == null || userId <= 0, ErrorCode.PARAMS_ERROR);
+        return this.lambdaQuery()
+                .eq(Message::getId, id)
+                .eq(Message::getUserId, userId)
+                .one();
+    }
+
+    @Override
+    public boolean markReadByUser(Long id, Long userId) {
+        ThrowUtils.throwIf(id == null || id <= 0, ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(userId == null || userId <= 0, ErrorCode.PARAMS_ERROR);
+        return this.lambdaUpdate()
+                .eq(Message::getId, id)
+                .eq(Message::getUserId, userId)
+                .set(Message::getMessageState, MESSAGE_STATE_READ)
+                .update();
+    }
+
     private QueryWrapper<Message> buildQueryWrapper(UserMessageQueryRequest queryRequest, Long userId) {
         QueryWrapper<Message> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("userId", userId);

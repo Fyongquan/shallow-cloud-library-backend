@@ -20,4 +20,8 @@ public interface MessageService extends IService<Message> {
     long countUnread(User loginUser);
 
     void addMessage(UserMessageAddRequest addRequest);
+
+    Message getMessageByUser(Long id, Long userId);
+
+    boolean markReadByUser(Long id, Long userId);
 }
