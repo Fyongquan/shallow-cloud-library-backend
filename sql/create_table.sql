@@ -145,12 +145,17 @@ create table if not exists picture_comment
     id         bigint comment 'id' primary key,
     userId     bigint                             not null comment '鐢ㄦ埛 id',
     pictureId  bigint                             not null comment '鍥剧墖 id',
+    parentId   bigint   default 0                 not null comment 'parent comment id, 0 means top-level',
+    rootId     bigint   default 0                 not null comment 'root comment id, 0 means top-level',
+    replyUserId bigint                            null comment 'replied user id',
     content    varchar(1024)                      not null comment '璇勮鍐呭',
     createTime datetime default CURRENT_TIMESTAMP not null comment '鍒涘缓鏃堕棿',
     updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '鏇存柊鏃堕棿',
     isDelete   tinyint  default 0                 not null comment '鏄惁鍒犻櫎',
     index idx_pictureId (pictureId),
-    index idx_userId (userId)
+    index idx_userId (userId),
+    index idx_parentId (parentId),
+    index idx_rootId (rootId)
 ) comment '鍥剧墖璇勮' collate = utf8mb4_unicode_ci;
 -- 8. 用户消息表
 create table if not exists message

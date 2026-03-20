@@ -11,5 +11,15 @@ public class PictureCommentAddRequest implements Serializable {
 
     private Long pictureId;
 
+    /**
+     * 父评论 id，传空或 0 表示一级评论
+     */
+    private Long parentId;
+
+    /**
+     * 被回复用户 id（可选）
+     */
+    private Long replyUserId;
+
     private String content;
 }

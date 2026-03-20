@@ -21,6 +21,21 @@ public class PictureComment implements Serializable {
 
     private Long pictureId;
 
+    /**
+     * 父评论 id，0 表示一级评论
+     */
+    private Long parentId;
+
+    /**
+     * 一级评论 id，0 表示一级评论本身
+     */
+    private Long rootId;
+
+    /**
+     * 被回复用户 id
+     */
+    private Long replyUserId;
+
     private String content;
 
     private Date createTime;
@@ -33,4 +48,3 @@ public class PictureComment implements Serializable {
     @TableField(exist = false)
     private static final long serialVersionUID = 1L;
 }
-

@@ -9,9 +9,11 @@ import com.fyq.shallowcloudlibrarybackend.model.vo.PictureCommentVO;
 
 public interface PictureCommentService extends IService<PictureComment> {
 
-    PictureComment addComment(Long pictureId, String content, User loginUser);
+    PictureCommentVO addComment(Long pictureId, Long parentId, Long replyUserId, String content, User loginUser);
 
     boolean deleteComment(Long commentId, User loginUser);
+
+    PictureCommentVO editComment(Long commentId, String content, User loginUser);
 
     Page<PictureCommentVO> listCommentVOByPage(PictureCommentQueryRequest queryRequest);
 

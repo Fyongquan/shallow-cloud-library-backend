@@ -7,8 +7,8 @@ import com.fyq.shallowcloudlibrarybackend.common.ResultUtils;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureCommentAddRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureCommentDeleteRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureCommentEditRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureCommentQueryRequest;
-import com.fyq.shallowcloudlibrarybackend.model.entity.PictureComment;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureCommentVO;
 import com.fyq.shallowcloudlibrarybackend.service.PictureCommentService;
@@ -37,10 +37,24 @@ public class PictureCommentController {
                                                      HttpServletRequest request) {
         ThrowUtils.throwIf(addRequest == null || addRequest.getPictureId() == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userFeignClient.getLoginUser(request);
-        PictureComment pictureComment = pictureCommentService.addComment(
-                addRequest.getPictureId(), addRequest.getContent(), loginUser);
-        PictureCommentVO pictureCommentVO = PictureCommentVO.objToVo(pictureComment);
-        pictureCommentVO.setUser(userFeignClient.getUserVO(loginUser));
+        PictureCommentVO pictureCommentVO = pictureCommentService.addComment(
+                addRequest.getPictureId(),
+                addRequest.getParentId(),
+                addRequest.getReplyUserId(),
+                addRequest.getContent(),
+                loginUser);
+        return ResultUtils.success(pictureCommentVO);
+    }
+
+    @PostMapping("/edit")
+    public BaseResponse<PictureCommentVO> editComment(@RequestBody PictureCommentEditRequest editRequest,
+                                                      HttpServletRequest request) {
+        ThrowUtils.throwIf(editRequest == null || editRequest.getId() == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userFeignClient.getLoginUser(request);
+        PictureCommentVO pictureCommentVO = pictureCommentService.editComment(
+                editRequest.getId(),
+                editRequest.getContent(),
+                loginUser);
         return ResultUtils.success(pictureCommentVO);
     }
 
