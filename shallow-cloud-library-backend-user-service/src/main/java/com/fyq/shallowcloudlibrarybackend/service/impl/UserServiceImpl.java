@@ -88,6 +88,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         user.setUserPassword(encryptPassword);
         user.setUserName("anonymous");
         user.setUserRole(UserConstant.DEFAULT_ROLE);
+        user.setUserScore(0L);
         boolean saveResult = this.save(user);
         if (!saveResult) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "Register failed due to database error");
@@ -98,13 +99,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Override
     public LoginUserVO userLogin(String userAccount, String userPassword) {
         if (StrUtil.hasBlank(userAccount, userPassword)) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "参数为空");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "鍙傛暟涓虹┖");
         }
         if (userAccount.length() < 4) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "账号错误");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "璐﹀彿閿欒");
         }
         if (userPassword.length() < 8) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR, "密码错误");
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "瀵嗙爜閿欒");
         }
         QueryWrapper<User> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq("userAccount", userAccount);
@@ -114,6 +115,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             log.info("用户不存在或密码错误");
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户不存在或密码错误");
         }
+        resetVipRoleIfExpired(user);
         return this.getLoginUserVO(user);
     }
 
@@ -127,6 +129,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (currentUser == null) {
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
         }
+        resetVipRoleIfExpired(currentUser);
         return currentUser;
     }
 
@@ -395,4 +398,25 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             throw new BusinessException(ErrorCode.OPERATION_ERROR, "VIP exchange failed");
         }
     }
+    
+    private void resetVipRoleIfExpired(User user) {
+        if (user == null || user.getId() == null) {
+            return;
+        }
+        if (!UserConstant.VIP_ROLE.equals(user.getUserRole())) {
+            return;
+        }
+        Date vipExpireTime = user.getVipExpireTime();
+        if (vipExpireTime != null && vipExpireTime.after(new Date())) {
+            return;
+        }
+        User updateUser = new User();
+        updateUser.setId(user.getId());
+        updateUser.setUserRole(UserConstant.DEFAULT_ROLE);
+        boolean updated = this.updateById(updateUser);
+        if (updated) {
+            user.setUserRole(UserConstant.DEFAULT_ROLE);
+        }
+    }
 }
+

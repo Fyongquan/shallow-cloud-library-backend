@@ -2,26 +2,33 @@ package com.fyq.shallowcloudlibrarybackend.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
+import com.fyq.shallowcloudlibrarybackend.constant.ScoreConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.manager.UserMessageManager;
 import com.fyq.shallowcloudlibrarybackend.mapper.PictureFavorMapper;
+import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserScoreChangeRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.PictureFavor;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.service.PictureFavorService;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.UserFeignClient;
 import org.springframework.stereotype.Service;
 
 @Service
-public class PictureFavorServiceImpl extends ServiceImpl<PictureFavorMapper, PictureFavor> implements PictureFavorService {
+public class PictureFavorServiceImpl extends ServiceImpl<PictureFavorMapper, PictureFavor>
+        implements PictureFavorService {
 
     private final PictureService pictureService;
-
     private final UserMessageManager userMessageManager;
+    private final UserFeignClient userFeignClient;
 
-    public PictureFavorServiceImpl(PictureService pictureService, UserMessageManager userMessageManager) {
+    public PictureFavorServiceImpl(PictureService pictureService,
+                                   UserMessageManager userMessageManager,
+                                   UserFeignClient userFeignClient) {
         this.pictureService = pictureService;
         this.userMessageManager = userMessageManager;
+        this.userFeignClient = userFeignClient;
     }
 
     @Override
@@ -40,17 +47,22 @@ public class PictureFavorServiceImpl extends ServiceImpl<PictureFavorMapper, Pic
         boolean result = this.save(pictureFavor);
         if (result) {
             userMessageManager.sendFavorNotification(picture, loginUser.getId());
+            rewardPictureOwnerByFavor(picture, loginUser);
         }
         return result;
     }
 
     @Override
     public boolean undoFavor(Long pictureId, User loginUser) {
-        validatePictureAndUser(pictureId, loginUser);
-        return this.lambdaUpdate()
+        Picture picture = validatePictureAndUser(pictureId, loginUser);
+        boolean removed = this.lambdaUpdate()
                 .eq(PictureFavor::getPictureId, pictureId)
                 .eq(PictureFavor::getUserId, loginUser.getId())
                 .remove();
+        if (removed) {
+            revokePictureOwnerFavorReward(picture, loginUser);
+        }
+        return removed;
     }
 
     @Override
@@ -80,5 +92,41 @@ public class PictureFavorServiceImpl extends ServiceImpl<PictureFavorMapper, Pic
         Picture picture = pictureService.getById(pictureId);
         ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "图片不存在");
         return picture;
+    }
+
+    private void rewardPictureOwnerByFavor(Picture picture, User loginUser) {
+        if (picture == null || picture.getUserId() == null || loginUser == null || loginUser.getId() == null) {
+            return;
+        }
+        if (picture.getUserId().equals(loginUser.getId())) {
+            return;
+        }
+        UserScoreChangeRequest scoreChangeRequest = new UserScoreChangeRequest();
+        scoreChangeRequest.setUserId(picture.getUserId());
+        scoreChangeRequest.setScoreChange(ScoreConstant.FAVOR_REWARD_SCORE);
+        scoreChangeRequest.setBizType(ScoreConstant.BIZ_TYPE_FAVOR_REWARD);
+        scoreChangeRequest.setBizKey(picture.getId() + ":" + loginUser.getId());
+        scoreChangeRequest.setDescription("图片被收藏奖励");
+        scoreChangeRequest.setDailyLimit(ScoreConstant.DAILY_REWARD_LIMIT);
+        scoreChangeRequest.setRejectDuplicateBizKey(true);
+        userFeignClient.changeScore(scoreChangeRequest);
+    }
+
+    private void revokePictureOwnerFavorReward(Picture picture, User loginUser) {
+        if (picture == null || picture.getUserId() == null || loginUser == null || loginUser.getId() == null) {
+            return;
+        }
+        if (picture.getUserId().equals(loginUser.getId())) {
+            return;
+        }
+        UserScoreChangeRequest scoreChangeRequest = new UserScoreChangeRequest();
+        scoreChangeRequest.setUserId(picture.getUserId());
+        scoreChangeRequest.setScoreChange(-ScoreConstant.FAVOR_REWARD_SCORE);
+        scoreChangeRequest.setBizType(ScoreConstant.BIZ_TYPE_FAVOR_REVOKE);
+        scoreChangeRequest.setRelatedBizType(ScoreConstant.BIZ_TYPE_FAVOR_REWARD);
+        scoreChangeRequest.setBizKey(picture.getId() + ":" + loginUser.getId());
+        scoreChangeRequest.setDescription("取消收藏回收积分");
+        scoreChangeRequest.setRejectDuplicateBizKey(true);
+        userFeignClient.changeScore(scoreChangeRequest);
     }
 }

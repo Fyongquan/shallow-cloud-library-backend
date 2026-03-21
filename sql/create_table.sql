@@ -9,6 +9,7 @@ drop table if exists picture_comment;
 drop table if exists user_ai_chat_message;
 drop table if exists user_ai_chat_session;
 drop table if exists message;
+drop table if exists user_score_record;
 drop table if exists picture_favor;
 drop table if exists thumb;
 drop table if exists space_user;
@@ -29,6 +30,7 @@ create table if not exists user
     vipExpireTime datetime                               null comment '浼氬憳杩囨湡鏃堕棿',
     vipCode       varchar(128)                           null comment '浼氬憳鍏戞崲鐮?,
     vipNumber     bigint                                 null comment '浼氬憳缂栧彿',
+    userScore     bigint       default 0                 not null comment '用户积分余额',
     editTime      datetime     default CURRENT_TIMESTAMP not null comment '缂栬緫鏃堕棿',
     createTime    datetime     default CURRENT_TIMESTAMP not null comment '鍒涘缓鏃堕棿',
     updateTime    datetime     default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '鏇存柊鏃堕棿',
@@ -36,6 +38,25 @@ create table if not exists user
     UNIQUE KEY uk_userAccount (userAccount),
     INDEX idx_userName (userName)
 ) comment '鐢ㄦ埛' collate = utf8mb4_unicode_ci;
+
+-- 用户积分流水表
+create table if not exists user_score_record
+(
+    id          bigint comment 'id' primary key,
+    userId      bigint                             not null comment '用户 id',
+    scoreChange int                                not null comment '积分变更值，正数增加，负数扣减',
+    scoreBefore bigint                             not null comment '变更前积分',
+    scoreAfter  bigint                             not null comment '变更后积分',
+    bizType     varchar(64)                        not null comment '业务类型',
+    bizKey      varchar(128)                       null comment '业务幂等键',
+    description varchar(255)                       null comment '积分变更说明',
+    createTime  datetime default CURRENT_TIMESTAMP not null comment '创建时间',
+    updateTime  datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
+    isDelete    tinyint  default 0                 not null comment '是否删除',
+    unique key uk_user_biz_key (userId, bizType, bizKey),
+    index idx_userId_createTime (userId, createTime),
+    index idx_bizType (bizType)
+) comment '用户积分流水' collate = utf8mb4_unicode_ci;
 
 -- 2. 绌洪棿琛?
 create table if not exists space

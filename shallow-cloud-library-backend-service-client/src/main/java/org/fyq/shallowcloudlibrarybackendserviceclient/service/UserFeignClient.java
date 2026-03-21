@@ -4,6 +4,7 @@ import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.constant.AuthConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
 import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserMessageAddRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserScoreChangeRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Message;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
@@ -42,6 +43,9 @@ public interface UserFeignClient {
 
     @PostMapping("/message/read/by-user")
     Boolean readMessageByUser(@RequestParam("messageId") Long messageId, @RequestParam("userId") Long userId);
+
+    @PostMapping("/score/change")
+    Boolean changeScore(@RequestBody UserScoreChangeRequest request);
 
     default User getLoginUser(HttpServletRequest request) {
         User currentUser = getUserFromRequest(request);

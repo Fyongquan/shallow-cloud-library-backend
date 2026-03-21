@@ -22,6 +22,7 @@ import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.CreatePictureOutPaintingTaskRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureDownloadRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureReviewRequest;
@@ -360,6 +361,28 @@ public class PictureController {
         User loginUser = userFeignClient.getLoginUser(request);
         PictureShareVO pictureShareVO = pictureService.createPictureShare(pictureShareRequest, loginUser);
         return ResultUtils.success(pictureShareVO);
+    }
+
+    @PostMapping("/download")
+    public BaseResponse<Boolean> consumeDownloadScore(@RequestBody PictureDownloadRequest pictureDownloadRequest,
+                                                      HttpServletRequest request) {
+        ThrowUtils.throwIf(pictureDownloadRequest == null || pictureDownloadRequest.getPictureId() == null,
+                ErrorCode.PARAMS_ERROR);
+        User loginUser = userFeignClient.getLoginUser(request);
+        Picture picture = pictureService.getById(pictureDownloadRequest.getPictureId());
+        ThrowUtils.throwIf(picture == null, ErrorCode.NOT_FOUND_ERROR, "\u56fe\u7247\u4e0d\u5b58\u5728");
+        Long spaceId = picture.getSpaceId();
+        if (spaceId != null) {
+            if (!isPublicVisible(picture)) {
+                Space space = getSpaceById(spaceId);
+                ThrowUtils.throwIf(space == null, ErrorCode.NOT_FOUND_ERROR, "\u7a7a\u95f4\u4e0d\u5b58\u5728");
+                ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, SpaceUserPermissionConstant.PICTURE_VIEW),
+                        ErrorCode.NO_AUTH_ERROR);
+            }
+        } else {
+            checkPublicPictureVisible(picture, request);
+        }
+        return ResultUtils.success(true);
     }
 
     @PostMapping("/search/picture")

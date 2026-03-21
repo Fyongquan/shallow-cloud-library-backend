@@ -17,6 +17,7 @@ import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.CreateOutPaintingTa
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.Text2ImageTaskRequest;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.Text2ImageTaskResponse;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
+import com.fyq.shallowcloudlibrarybackend.constant.ScoreConstant;
 import com.fyq.shallowcloudlibrarybackend.constant.SpaceUserPermissionConstant;
 import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
@@ -32,6 +33,7 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureReviewRequest
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureShareRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserScoreChangeRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
@@ -206,6 +208,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         boolean result = this.saveOrUpdate(picture);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "保存图片信息失败");
+        if (oldPicture == null) {
+            rewardUploadScoreIfPassed(picture);
+        }
         if (space != null) {
             long oldPictureSize = oldPicture != null && spaceId.equals(oldPicture.getSpaceId())
                     ? Optional.ofNullable(oldPicture.getPicSize()).orElse(0L) : 0L;
@@ -553,16 +558,19 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             ThrowUtils.throwIf(!hasSpacePermission(loginUser, spaceId, SpaceUserPermissionConstant.PICTURE_EDIT),
                     ErrorCode.NO_AUTH_ERROR);
         }
+        consumeOutPaintingScoreIfNeeded(loginUser, picture);
         CreateOutPaintingTaskRequest request = new CreateOutPaintingTaskRequest();
         CreateOutPaintingTaskRequest.Input input = new CreateOutPaintingTaskRequest.Input();
         input.setImageUrl(picture.getUrl());
         request.setInput(input);
         CreateOutPaintingTaskRequest.Parameters parameters =
                 toOutPaintingParameters(createPictureOutPaintingTaskRequest.getParameters());
-        if (parameters == null) {
+        if (parameters == null || !hasValidOutPaintingExtension(parameters)) {
             parameters = new CreateOutPaintingTaskRequest.Parameters();
-            parameters.setXScale(2.0F);
-            parameters.setYScale(2.0F);
+            parameters.setTopOffset(256);
+            parameters.setBottomOffset(256);
+            parameters.setLeftOffset(256);
+            parameters.setRightOffset(256);
         }
         request.setParameters(parameters);
         return aliYunAiApi.createOutPaintingTask(request);
@@ -574,6 +582,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         ThrowUtils.throwIf(text2ImageTaskRequest == null || text2ImageTaskRequest.getInput() == null
                         || StrUtil.isBlank(text2ImageTaskRequest.getInput().getPrompt()),
                 ErrorCode.PARAMS_ERROR);
+        consumeTextGenScoreIfNeeded(loginUser);
         if (text2ImageTaskRequest.getParameters() == null) {
             text2ImageTaskRequest.setParameters(new Text2ImageTaskRequest.Parameters());
         }
@@ -655,6 +664,11 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         updatePicture.setReviewTime(new Date());
         boolean result = this.updateById(updatePicture);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        if (PictureReviewStatusEnum.PASS.getValue().equals(reviewStatus)
+                && !PictureReviewStatusEnum.PASS.getValue().equals(oldPicture.getReviewStatus())) {
+            Picture rewardPicture = this.getById(id);
+            rewardUploadScoreIfPassed(rewardPicture);
+        }
         userMessageManager.sendReviewNotification(oldPicture, reviewStatus,
                 pictureReviewRequest.getReviewMessage(), loginUser.getId());
     }
@@ -684,6 +698,75 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         picture.setReviewTime(null);
     }
 
+    private void rewardUploadScoreIfPassed(Picture picture) {
+        if (picture == null || picture.getId() == null || picture.getUserId() == null) {
+            return;
+        }
+        if (!PictureReviewStatusEnum.PASS.getValue().equals(picture.getReviewStatus())) {
+            return;
+        }
+        UserScoreChangeRequest scoreChangeRequest = new UserScoreChangeRequest();
+        scoreChangeRequest.setUserId(picture.getUserId());
+        scoreChangeRequest.setScoreChange(ScoreConstant.UPLOAD_REWARD_SCORE);
+        scoreChangeRequest.setBizType(ScoreConstant.BIZ_TYPE_UPLOAD_PASS_REWARD);
+        scoreChangeRequest.setBizKey(String.valueOf(picture.getId()));
+        scoreChangeRequest.setDescription("上传图片审核通过奖励");
+        scoreChangeRequest.setDailyLimit(ScoreConstant.DAILY_REWARD_LIMIT);
+        scoreChangeRequest.setRejectDuplicateBizKey(true);
+        userFeignClient.changeScore(scoreChangeRequest);
+    }
+
+    private void consumeOutPaintingScoreIfNeeded(User loginUser, Picture picture) {
+        if (loginUser == null || loginUser.getId() == null || picture == null || picture.getId() == null) {
+            return;
+        }
+        User latestUser = userFeignClient.getById(loginUser.getId());
+        if (isVipActive(latestUser)) {
+            return;
+        }
+        UserScoreChangeRequest scoreChangeRequest = new UserScoreChangeRequest();
+        scoreChangeRequest.setUserId(loginUser.getId());
+        scoreChangeRequest.setScoreChange(-ScoreConstant.AI_OUT_PAINTING_COST_SCORE);
+        scoreChangeRequest.setBizType(ScoreConstant.BIZ_TYPE_AI_OUT_PAINTING_COST);
+        scoreChangeRequest.setBizKey(picture.getId() + ":" + System.currentTimeMillis());
+        scoreChangeRequest.setDescription("AI扩图积分扣减");
+        scoreChangeRequest.setCheckScoreEnough(true);
+        Boolean changed = userFeignClient.changeScore(scoreChangeRequest);
+        ThrowUtils.throwIf(!Boolean.TRUE.equals(changed), ErrorCode.OPERATION_ERROR, "AI扩图积分扣减失败，请稍后重试");
+    }
+
+    private void consumeTextGenScoreIfNeeded(User loginUser) {
+        if (loginUser == null || loginUser.getId() == null) {
+            return;
+        }
+        User latestUser = userFeignClient.getById(loginUser.getId());
+        if (isVipActive(latestUser)) {
+            return;
+        }
+        UserScoreChangeRequest scoreChangeRequest = new UserScoreChangeRequest();
+        scoreChangeRequest.setUserId(loginUser.getId());
+        scoreChangeRequest.setScoreChange(-ScoreConstant.AI_TEXT_GEN_COST_SCORE);
+        scoreChangeRequest.setBizType(ScoreConstant.BIZ_TYPE_AI_TEXT_GEN_COST);
+        scoreChangeRequest.setBizKey(loginUser.getId() + ":" + System.currentTimeMillis());
+        scoreChangeRequest.setDescription("AI生图积分扣减");
+        scoreChangeRequest.setCheckScoreEnough(true);
+        Boolean changed = userFeignClient.changeScore(scoreChangeRequest);
+        ThrowUtils.throwIf(!Boolean.TRUE.equals(changed), ErrorCode.OPERATION_ERROR, "AI生图积分扣减失败，请稍后重试");
+    }
+
+    private boolean isVipActive(User user) {
+        if (user == null || user.getId() == null) {
+            return false;
+        }
+        if (UserConstant.ADMIN_ROLE.equals(user.getUserRole())) {
+            return true;
+        }
+        if (!UserConstant.VIP_ROLE.equals(user.getUserRole())) {
+            return false;
+        }
+        return user.getVipExpireTime() != null && user.getVipExpireTime().after(new Date());
+    }
+
     private CreateOutPaintingTaskRequest.Parameters toOutPaintingParameters(
             CreatePictureOutPaintingTaskRequest.Parameters source) {
         if (source == null) {
@@ -702,6 +785,19 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         target.setLimitImageSize(source.getLimitImageSize());
         target.setAddWatermark(source.getAddWatermark());
         return target;
+    }
+
+    private boolean hasValidOutPaintingExtension(CreateOutPaintingTaskRequest.Parameters parameters) {
+        if (parameters == null) {
+            return false;
+        }
+        boolean hasValidScale = (parameters.getXScale() != null && parameters.getXScale() > 1.0F)
+                || (parameters.getYScale() != null && parameters.getYScale() > 1.0F);
+        boolean hasValidOffset = (parameters.getTopOffset() != null && parameters.getTopOffset() > 0)
+                || (parameters.getBottomOffset() != null && parameters.getBottomOffset() > 0)
+                || (parameters.getLeftOffset() != null && parameters.getLeftOffset() > 0)
+                || (parameters.getRightOffset() != null && parameters.getRightOffset() > 0);
+        return hasValidScale || hasValidOffset;
     }
 
     private double getBestColorSimilarity(Color targetColor, Picture picture) {

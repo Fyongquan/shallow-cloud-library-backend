@@ -15,6 +15,10 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.user.*;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.LoginUserVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
+import com.fyq.shallowcloudlibrarybackend.model.vo.UserScoreInfoVO;
+import com.fyq.shallowcloudlibrarybackend.model.vo.UserScoreRecordVO;
+import com.fyq.shallowcloudlibrarybackend.model.vo.VipPackageVO;
+import com.fyq.shallowcloudlibrarybackend.service.UserScoreService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,10 +51,12 @@ public class UserController {
     private long tokenExpireSeconds;
 
     private UserService userService;
+    private final UserScoreService userScoreService;
 
     @Autowired
-    public UserController(UserService userService) {
+    public UserController(UserService userService, UserScoreService userScoreService) {
         this.userService = userService;
+        this.userScoreService = userScoreService;
     }
 
     /**
@@ -84,6 +90,29 @@ public class UserController {
     }
 
     /**
+     * 积分兑换会员
+     */
+    @PostMapping("/exchange/vip/score")
+    public BaseResponse<Boolean> exchangeVipByScore(@RequestBody VipScoreExchangeRequest vipScoreExchangeRequest,
+                                                    HttpServletRequest request,
+                                                    HttpServletResponse response) {
+        ThrowUtils.throwIf(vipScoreExchangeRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        boolean result = userScoreService.exchangeVipByScore(loginUser, vipScoreExchangeRequest);
+        User latestUser = userService.getById(loginUser.getId());
+        writeAuthCookie(response, latestUser);
+        return ResultUtils.success(result);
+    }
+
+    /**
+     * 会员积分套餐
+     */
+    @GetMapping("/vip/package/list")
+    public BaseResponse<List<VipPackageVO>> listVipPackage() {
+        return ResultUtils.success(userScoreService.listVipPackages());
+    }
+
+    /**
      * 用户登录
      *
      * @param userLoginRequest
@@ -107,6 +136,27 @@ public class UserController {
     public BaseResponse<LoginUserVO> getLoginUser(HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(userService.getLoginUserVO(loginUser));
+    }
+
+    /**
+     * 获取我的积分信息
+     */
+    @GetMapping("/score/info")
+    public BaseResponse<UserScoreInfoVO> getMyScoreInfo(HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(userScoreService.getMyScoreInfo(loginUser));
+    }
+
+    /**
+     * 分页查询我的积分流水
+     */
+    @PostMapping("/score/record/page")
+    public BaseResponse<Page<UserScoreRecordVO>> listMyScoreRecordByPage(
+            @RequestBody UserScoreRecordQueryRequest userScoreRecordQueryRequest,
+            HttpServletRequest request) {
+        ThrowUtils.throwIf(userScoreRecordQueryRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(userScoreService.listMyScoreRecord(loginUser, userScoreRecordQueryRequest));
     }
 
     /**

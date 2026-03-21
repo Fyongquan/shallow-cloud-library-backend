@@ -3,10 +3,12 @@ package org.fyq.shallowcloudlibrarybackenduserservice.controller;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserMessageAddRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserScoreChangeRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Message;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.MessageService;
+import com.fyq.shallowcloudlibrarybackend.service.UserScoreService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,10 +26,14 @@ public class UserInnerController {
 
     private final UserService userService;
     private final MessageService messageService;
+    private final UserScoreService userScoreService;
 
-    public UserInnerController(UserService userService, MessageService messageService) {
+    public UserInnerController(UserService userService,
+                               MessageService messageService,
+                               UserScoreService userScoreService) {
         this.userService = userService;
         this.messageService = messageService;
+        this.userScoreService = userScoreService;
     }
 
     @GetMapping("/get/id")
@@ -69,5 +75,12 @@ public class UserInnerController {
         ThrowUtils.throwIf(messageId == null || messageId <= 0, ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(userId == null || userId <= 0, ErrorCode.PARAMS_ERROR);
         return messageService.markReadByUser(messageId, userId);
+    }
+
+    @PostMapping("/score/change")
+    public Boolean changeUserScore(@RequestBody UserScoreChangeRequest request) {
+        ThrowUtils.throwIf(request == null || request.getUserId() == null || request.getScoreChange() == null,
+                ErrorCode.PARAMS_ERROR);
+        return userScoreService.changeUserScore(request);
     }
 }
