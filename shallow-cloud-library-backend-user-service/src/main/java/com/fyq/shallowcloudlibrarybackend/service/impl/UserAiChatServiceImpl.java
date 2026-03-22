@@ -12,7 +12,10 @@ import com.fyq.shallowcloudlibrarybackend.mapper.UserAiChatMessageMapper;
 import com.fyq.shallowcloudlibrarybackend.mapper.UserAiChatSessionMapper;
 import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatMessageQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatSessionDeleteRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatSessionPinRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatSessionQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatSessionRenameRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.entity.UserAiChatMessage;
 import com.fyq.shallowcloudlibrarybackend.model.entity.UserAiChatSession;
@@ -38,6 +41,8 @@ public class UserAiChatServiceImpl implements UserAiChatService {
     private static final int MAX_CONTEXT_SIZE = 12;
 
     private static final int MAX_USER_MESSAGE_LENGTH = 2000;
+
+    private static final int MAX_SESSION_TITLE_LENGTH = 40;
 
     private static final String DEFAULT_SESSION_TITLE = "新对话";
 
@@ -82,6 +87,7 @@ public class UserAiChatServiceImpl implements UserAiChatService {
         session.setConversationId(chatId);
         session.setChatType(chatTypeEnum.getValue());
         session.setTitle(DEFAULT_SESSION_TITLE);
+        session.setIsPinned(0);
 
         int insertRows = userAiChatSessionMapper.insert(session);
         ThrowUtils.throwIf(insertRows <= 0, ErrorCode.OPERATION_ERROR, "创建会话失败");
@@ -142,6 +148,7 @@ public class UserAiChatServiceImpl implements UserAiChatService {
         LambdaQueryWrapper<UserAiChatSession> queryWrapper = new LambdaQueryWrapper<UserAiChatSession>()
                 .eq(UserAiChatSession::getUserId, loginUser.getId())
                 .eq(chatType != null, UserAiChatSession::getChatType, chatType)
+                .orderByDesc(UserAiChatSession::getIsPinned)
                 .orderByDesc(UserAiChatSession::getUpdateTime)
                 .orderByDesc(UserAiChatSession::getCreateTime);
 
@@ -160,6 +167,7 @@ public class UserAiChatServiceImpl implements UserAiChatService {
             vo.setChatId(session.getConversationId());
             vo.setChatType(session.getChatType());
             vo.setTitle(StrUtil.blankToDefault(session.getTitle(), DEFAULT_SESSION_TITLE));
+            vo.setIsPinned(session.getIsPinned());
 
             UserAiChatMessage lastMessage = userAiChatMessageMapper.selectOne(
                     new LambdaQueryWrapper<UserAiChatMessage>()
@@ -180,6 +188,68 @@ public class UserAiChatServiceImpl implements UserAiChatService {
         }
         voPage.setRecords(voList);
         return voPage;
+    }
+
+    @Override
+    public boolean renameSession(AiChatSessionRenameRequest renameRequest, User loginUser) {
+        ThrowUtils.throwIf(loginUser == null || loginUser.getId() == null, ErrorCode.NOT_LOGIN_ERROR);
+        ThrowUtils.throwIf(renameRequest == null, ErrorCode.PARAMS_ERROR);
+
+        String chatId = StrUtil.trim(renameRequest.getChatId());
+        String title = StrUtil.trim(renameRequest.getTitle());
+        ThrowUtils.throwIf(StrUtil.isBlank(chatId), ErrorCode.PARAMS_ERROR, "会话 id 不能为空");
+        ThrowUtils.throwIf(StrUtil.isBlank(title), ErrorCode.PARAMS_ERROR, "会话标题不能为空");
+        ThrowUtils.throwIf(title.length() > MAX_SESSION_TITLE_LENGTH, ErrorCode.PARAMS_ERROR,
+                "会话标题长度不能超过 " + MAX_SESSION_TITLE_LENGTH + " 字");
+
+        UserAiChatSession session = getSessionByChatId(chatId, loginUser.getId());
+        ThrowUtils.throwIf(session == null, ErrorCode.NOT_FOUND_ERROR, "会话不存在");
+
+        UserAiChatSession updateSession = new UserAiChatSession();
+        updateSession.setId(session.getId());
+        updateSession.setTitle(title);
+        return userAiChatSessionMapper.updateById(updateSession) > 0;
+    }
+
+    @Override
+    public boolean pinSession(AiChatSessionPinRequest pinRequest, User loginUser) {
+        ThrowUtils.throwIf(loginUser == null || loginUser.getId() == null, ErrorCode.NOT_LOGIN_ERROR);
+        ThrowUtils.throwIf(pinRequest == null, ErrorCode.PARAMS_ERROR);
+
+        String chatId = StrUtil.trim(pinRequest.getChatId());
+        ThrowUtils.throwIf(StrUtil.isBlank(chatId), ErrorCode.PARAMS_ERROR, "会话 id 不能为空");
+
+        Integer isPinned = pinRequest.getIsPinned();
+        ThrowUtils.throwIf(isPinned == null || (isPinned != 0 && isPinned != 1),
+                ErrorCode.PARAMS_ERROR, "置顶参数错误");
+
+        UserAiChatSession session = getSessionByChatId(chatId, loginUser.getId());
+        ThrowUtils.throwIf(session == null, ErrorCode.NOT_FOUND_ERROR, "会话不存在");
+
+        UserAiChatSession updateSession = new UserAiChatSession();
+        updateSession.setId(session.getId());
+        updateSession.setIsPinned(isPinned);
+        return userAiChatSessionMapper.updateById(updateSession) > 0;
+    }
+
+    @Override
+    public boolean deleteSession(AiChatSessionDeleteRequest deleteRequest, User loginUser) {
+        ThrowUtils.throwIf(loginUser == null || loginUser.getId() == null, ErrorCode.NOT_LOGIN_ERROR);
+        ThrowUtils.throwIf(deleteRequest == null, ErrorCode.PARAMS_ERROR);
+
+        String chatId = StrUtil.trim(deleteRequest.getChatId());
+        ThrowUtils.throwIf(StrUtil.isBlank(chatId), ErrorCode.PARAMS_ERROR, "会话 id 不能为空");
+
+        UserAiChatSession session = getSessionByChatId(chatId, loginUser.getId());
+        ThrowUtils.throwIf(session == null, ErrorCode.NOT_FOUND_ERROR, "会话不存在");
+
+        int sessionDeleteRows = userAiChatSessionMapper.deleteById(session.getId());
+        ThrowUtils.throwIf(sessionDeleteRows <= 0, ErrorCode.OPERATION_ERROR, "删除会话失败");
+
+        userAiChatMessageMapper.delete(new LambdaQueryWrapper<UserAiChatMessage>()
+                .eq(UserAiChatMessage::getUserId, loginUser.getId())
+                .eq(UserAiChatMessage::getConversationId, chatId));
+        return true;
     }
 
     @Override

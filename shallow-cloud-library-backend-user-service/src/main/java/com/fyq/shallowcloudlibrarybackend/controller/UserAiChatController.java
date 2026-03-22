@@ -8,7 +8,10 @@ import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatMessageQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatSessionCreateRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatSessionDeleteRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatSessionPinRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatSessionQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatSessionRenameRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.ai.AiChatMessageVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.ai.AiChatSessionVO;
@@ -62,5 +65,29 @@ public class UserAiChatController {
         ThrowUtils.throwIf(queryRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(userAiChatService.listChatMessageByPage(queryRequest, loginUser));
+    }
+
+    @PostMapping("/session/rename")
+    public BaseResponse<Boolean> renameSession(@RequestBody AiChatSessionRenameRequest renameRequest,
+                                               HttpServletRequest request) {
+        ThrowUtils.throwIf(renameRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(userAiChatService.renameSession(renameRequest, loginUser));
+    }
+
+    @PostMapping("/session/pin")
+    public BaseResponse<Boolean> pinSession(@RequestBody AiChatSessionPinRequest pinRequest,
+                                            HttpServletRequest request) {
+        ThrowUtils.throwIf(pinRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(userAiChatService.pinSession(pinRequest, loginUser));
+    }
+
+    @PostMapping("/session/delete")
+    public BaseResponse<Boolean> deleteSession(@RequestBody AiChatSessionDeleteRequest deleteRequest,
+                                               HttpServletRequest request) {
+        ThrowUtils.throwIf(deleteRequest == null, ErrorCode.PARAMS_ERROR);
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(userAiChatService.deleteSession(deleteRequest, loginUser));
     }
 }

@@ -25,6 +25,8 @@ public class UserAiChatSession implements Serializable {
 
     private String title;
 
+    private Integer isPinned;
+
     private Date createTime;
 
     private Date updateTime;

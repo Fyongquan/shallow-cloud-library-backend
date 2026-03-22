@@ -19,4 +19,6 @@ public class AiChatSessionVO implements Serializable {
     private String previewContent;
 
     private Date lastChatTime;
+
+    private Integer isPinned;
 }

@@ -210,10 +210,12 @@ create table if not exists user_ai_chat_session
     conversationId varchar(64)                        not null comment '会话 id',
     chatType       varchar(32)                        not null comment '会话类型：CS / DRAW',
     title          varchar(128)                       null comment '会话标题',
+    isPinned       tinyint  default 0                 not null comment '是否置顶：0-否 1-是',
     createTime     datetime default CURRENT_TIMESTAMP not null comment '创建时间',
     updateTime     datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
     isDelete       tinyint  default 0                 not null comment '是否删除',
     unique key uk_conversationId (conversationId),
+    index idx_userId_chatType_pinned (userId, chatType, isPinned),
     index idx_userId_chatType (userId, chatType),
     index idx_updateTime (updateTime)
 ) comment 'AI 助手会话' collate = utf8mb4_unicode_ci;
