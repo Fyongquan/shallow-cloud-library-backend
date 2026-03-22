@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fyq.shallowcloudlibrarybackend.common.BaseResponse;
 import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
 import com.fyq.shallowcloudlibrarybackend.common.ResultUtils;
+import com.fyq.shallowcloudlibrarybackend.exception.BusinessException;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatMessageQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.ai.AiChatRequest;
@@ -18,10 +19,17 @@ import com.fyq.shallowcloudlibrarybackend.model.vo.ai.AiChatSessionVO;
 import com.fyq.shallowcloudlibrarybackend.service.UserAiChatService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
 
 @RestController
 @RequestMapping("/userAIChat")
@@ -49,6 +57,34 @@ public class UserAiChatController {
         ThrowUtils.throwIf(chatRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(userAiChatService.doChat(chatRequest, loginUser));
+    }
+
+    @GetMapping(value = "/chat/sse", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter doChatSse(@RequestParam("chatId") String chatId,
+                                @RequestParam(value = "chatType", required = false) String chatType,
+                                @RequestParam("userMessage") String userMessage,
+                                HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        AiChatRequest chatRequest = new AiChatRequest();
+        chatRequest.setChatId(chatId);
+        chatRequest.setChatType(chatType);
+        chatRequest.setUserMessage(userMessage);
+
+        SseEmitter emitter = new SseEmitter(120_000L);
+        CompletableFuture.runAsync(() -> {
+            try {
+                userAiChatService.doChatStream(chatRequest, loginUser, delta -> sendEvent(emitter, "message", delta));
+                sendEvent(emitter, "done", "done");
+                emitter.complete();
+            } catch (BusinessException e) {
+                sendEvent(emitter, "business-error", e.getMessage());
+                emitter.complete();
+            } catch (Exception e) {
+                sendEvent(emitter, "business-error", "AI 流式回复失败");
+                emitter.complete();
+            }
+        });
+        return emitter;
     }
 
     @PostMapping("/getAllUserChatHis")
@@ -89,5 +125,13 @@ public class UserAiChatController {
         ThrowUtils.throwIf(deleteRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(userAiChatService.deleteSession(deleteRequest, loginUser));
+    }
+
+    private void sendEvent(SseEmitter emitter, String eventName, String data) {
+        try {
+            emitter.send(SseEmitter.event().name(eventName).data(data));
+        } catch (IOException ignored) {
+            emitter.complete();
+        }
     }
 }

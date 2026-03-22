@@ -32,6 +32,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 @Service
 public class UserAiChatServiceImpl implements UserAiChatService {
@@ -96,6 +97,18 @@ public class UserAiChatServiceImpl implements UserAiChatService {
 
     @Override
     public String doChat(AiChatRequest chatRequest, User loginUser) {
+        return doChatInternal(chatRequest, loginUser, null, false);
+    }
+
+    @Override
+    public String doChatStream(AiChatRequest chatRequest, User loginUser, Consumer<String> onDelta) {
+        return doChatInternal(chatRequest, loginUser, onDelta, true);
+    }
+
+    private String doChatInternal(AiChatRequest chatRequest,
+                                  User loginUser,
+                                  Consumer<String> onDelta,
+                                  boolean streamMode) {
         ThrowUtils.throwIf(loginUser == null || loginUser.getId() == null, ErrorCode.NOT_LOGIN_ERROR);
         ThrowUtils.throwIf(chatRequest == null, ErrorCode.PARAMS_ERROR);
 
@@ -126,7 +139,12 @@ public class UserAiChatServiceImpl implements UserAiChatService {
             String ragContext = retrieveCsRagContext(userMessage);
             systemPrompt = appendCsRagContext(systemPrompt, ragContext);
         }
-        String answer = aliYunAiChatApi.doChat(systemPrompt, aiMessages);
+        String answer;
+        if (streamMode) {
+            answer = aliYunAiChatApi.doChatStream(systemPrompt, aiMessages, onDelta);
+        } else {
+            answer = aliYunAiChatApi.doChat(systemPrompt, aiMessages);
+        }
 
         saveChatMessage(loginUser.getId(), chatId, ROLE_ASSISTANT, answer);
         updateSessionAfterChat(session, chatTypeEnum.getValue(), userMessage);

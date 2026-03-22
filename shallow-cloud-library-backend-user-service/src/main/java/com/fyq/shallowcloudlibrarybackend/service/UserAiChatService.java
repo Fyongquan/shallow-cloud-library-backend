@@ -11,11 +11,15 @@ import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.ai.AiChatMessageVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.ai.AiChatSessionVO;
 
+import java.util.function.Consumer;
+
 public interface UserAiChatService {
 
     String getNewChatId(String chatType, User loginUser);
 
     String doChat(AiChatRequest chatRequest, User loginUser);
+
+    String doChatStream(AiChatRequest chatRequest, User loginUser, Consumer<String> onDelta);
 
     Page<AiChatSessionVO> listMyChatSessionByPage(AiChatSessionQueryRequest queryRequest, User loginUser);
 
