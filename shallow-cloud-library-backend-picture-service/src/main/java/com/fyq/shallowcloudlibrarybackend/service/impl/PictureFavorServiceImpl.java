@@ -13,6 +13,7 @@ import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.service.PictureFavorService;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
 import org.fyq.shallowcloudlibrarybackendserviceclient.service.UserFeignClient;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -34,22 +35,47 @@ public class PictureFavorServiceImpl extends ServiceImpl<PictureFavorMapper, Pic
     @Override
     public boolean doFavor(Long pictureId, User loginUser) {
         Picture picture = validatePictureAndUser(pictureId, loginUser);
-        boolean exists = this.lambdaQuery()
-                .eq(PictureFavor::getPictureId, pictureId)
-                .eq(PictureFavor::getUserId, loginUser.getId())
-                .exists();
-        if (exists) {
-            return true;
+        Long userId = loginUser.getId();
+
+        PictureFavor historyFavor = this.baseMapper.selectAnyByUserIdAndPictureId(userId, pictureId);
+        if (historyFavor != null) {
+            if (Integer.valueOf(0).equals(historyFavor.getIsDelete())) {
+                return true;
+            }
+            boolean recovered = this.baseMapper.recoverById(historyFavor.getId()) > 0;
+            if (recovered) {
+                userMessageManager.sendFavorNotification(picture, userId);
+                rewardPictureOwnerByFavor(picture, loginUser);
+            }
+            return recovered;
         }
+
         PictureFavor pictureFavor = new PictureFavor();
         pictureFavor.setPictureId(pictureId);
-        pictureFavor.setUserId(loginUser.getId());
-        boolean result = this.save(pictureFavor);
-        if (result) {
-            userMessageManager.sendFavorNotification(picture, loginUser.getId());
-            rewardPictureOwnerByFavor(picture, loginUser);
+        pictureFavor.setUserId(userId);
+        try {
+            boolean result = this.save(pictureFavor);
+            if (result) {
+                userMessageManager.sendFavorNotification(picture, userId);
+                rewardPictureOwnerByFavor(picture, loginUser);
+            }
+            return result;
+        } catch (DuplicateKeyException e) {
+            // 并发兜底：优先恢复历史记录，已存在有效收藏则视为幂等成功
+            PictureFavor existed = this.baseMapper.selectAnyByUserIdAndPictureId(userId, pictureId);
+            if (existed == null) {
+                return false;
+            }
+            if (Integer.valueOf(0).equals(existed.getIsDelete())) {
+                return true;
+            }
+            boolean recovered = this.baseMapper.recoverById(existed.getId()) > 0;
+            if (recovered) {
+                userMessageManager.sendFavorNotification(picture, userId);
+                rewardPictureOwnerByFavor(picture, loginUser);
+            }
+            return recovered;
         }
-        return result;
     }
 
     @Override

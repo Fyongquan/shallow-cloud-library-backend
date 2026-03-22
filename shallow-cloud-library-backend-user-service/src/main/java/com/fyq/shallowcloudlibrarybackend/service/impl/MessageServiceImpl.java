@@ -19,6 +19,7 @@ import com.fyq.shallowcloudlibrarybackend.model.enums.MessageTypeEnum;
 import com.fyq.shallowcloudlibrarybackend.model.vo.MessageVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.MessageService;
+import com.fyq.shallowcloudlibrarybackend.service.MessageUnreadSseService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
 import org.springframework.stereotype.Service;
 
@@ -41,8 +42,11 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
 
     private final UserService userService;
 
-    public MessageServiceImpl(UserService userService) {
+    private final MessageUnreadSseService messageUnreadSseService;
+
+    public MessageServiceImpl(UserService userService, MessageUnreadSseService messageUnreadSseService) {
         this.userService = userService;
+        this.messageUnreadSseService = messageUnreadSseService;
     }
 
     @Override
@@ -96,11 +100,15 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
             return true;
         }
 
-        return this.lambdaUpdate()
+        boolean result = this.lambdaUpdate()
                 .eq(Message::getId, id)
                 .eq(Message::getUserId, loginUser.getId())
                 .set(Message::getMessageState, MESSAGE_STATE_READ)
                 .update();
+        if (result) {
+            pushUnreadCount(loginUser.getId());
+        }
+        return result;
     }
 
     @Override
@@ -122,7 +130,11 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
             updateChain.eq(Message::getMessageType, messageType);
         }
 
-        return updateChain.update();
+        boolean result = updateChain.update();
+        if (result) {
+            pushUnreadCount(loginUser.getId());
+        }
+        return result;
     }
 
     @Override
@@ -166,6 +178,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
 
         boolean result = this.save(message);
         ThrowUtils.throwIf(!result, new BusinessException(ErrorCode.OPERATION_ERROR, "创建消息失败"));
+        pushUnreadCount(addRequest.getUserId());
     }
 
     @Override
@@ -182,11 +195,15 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
     public boolean markReadByUser(Long id, Long userId) {
         ThrowUtils.throwIf(id == null || id <= 0, ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(userId == null || userId <= 0, ErrorCode.PARAMS_ERROR);
-        return this.lambdaUpdate()
+        boolean result = this.lambdaUpdate()
                 .eq(Message::getId, id)
                 .eq(Message::getUserId, userId)
                 .set(Message::getMessageState, MESSAGE_STATE_READ)
                 .update();
+        if (result) {
+            pushUnreadCount(userId);
+        }
+        return result;
     }
 
     private QueryWrapper<Message> buildQueryWrapper(UserMessageQueryRequest queryRequest, Long userId) {
@@ -206,5 +223,16 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, Message> impl
         queryWrapper.eq(ObjUtil.isNotNull(messageState), "messageState", messageState);
         queryWrapper.orderByDesc("createTime");
         return queryWrapper;
+    }
+
+    private void pushUnreadCount(Long userId) {
+        if (userId == null || userId <= 0) {
+            return;
+        }
+        long unreadCount = this.lambdaQuery()
+                .eq(Message::getUserId, userId)
+                .eq(Message::getMessageState, MESSAGE_STATE_UNREAD)
+                .count();
+        messageUnreadSseService.pushUnreadCount(userId, unreadCount);
     }
 }

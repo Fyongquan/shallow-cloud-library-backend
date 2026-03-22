@@ -13,6 +13,7 @@ import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
 import com.fyq.shallowcloudlibrarybackend.service.ThumbService;
 import org.fyq.shallowcloudlibrarybackendserviceclient.service.UserFeignClient;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -33,22 +34,47 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
     @Override
     public boolean doThumb(Long pictureId, User loginUser) {
         Picture picture = validatePictureAndUser(pictureId, loginUser);
-        boolean exists = this.lambdaQuery()
-                .eq(Thumb::getPictureId, pictureId)
-                .eq(Thumb::getUserId, loginUser.getId())
-                .exists();
-        if (exists) {
-            return true;
+        Long userId = loginUser.getId();
+
+        Thumb historyThumb = this.baseMapper.selectAnyByUserIdAndPictureId(userId, pictureId);
+        if (historyThumb != null) {
+            if (Integer.valueOf(0).equals(historyThumb.getIsDelete())) {
+                return true;
+            }
+            boolean recovered = this.baseMapper.recoverById(historyThumb.getId()) > 0;
+            if (recovered) {
+                userMessageManager.sendLikeNotification(picture, userId);
+                rewardPictureOwnerByThumb(picture, loginUser);
+            }
+            return recovered;
         }
+
         Thumb thumb = new Thumb();
         thumb.setPictureId(pictureId);
-        thumb.setUserId(loginUser.getId());
-        boolean result = this.save(thumb);
-        if (result) {
-            userMessageManager.sendLikeNotification(picture, loginUser.getId());
-            rewardPictureOwnerByThumb(picture, loginUser);
+        thumb.setUserId(userId);
+        try {
+            boolean result = this.save(thumb);
+            if (result) {
+                userMessageManager.sendLikeNotification(picture, userId);
+                rewardPictureOwnerByThumb(picture, loginUser);
+            }
+            return result;
+        } catch (DuplicateKeyException e) {
+            // 并发兜底：若冲突来自历史逻辑删除记录，恢复即可；若已存在有效点赞，则视为幂等成功
+            Thumb existed = this.baseMapper.selectAnyByUserIdAndPictureId(userId, pictureId);
+            if (existed == null) {
+                return false;
+            }
+            if (Integer.valueOf(0).equals(existed.getIsDelete())) {
+                return true;
+            }
+            boolean recovered = this.baseMapper.recoverById(existed.getId()) > 0;
+            if (recovered) {
+                userMessageManager.sendLikeNotification(picture, userId);
+                rewardPictureOwnerByThumb(picture, loginUser);
+            }
+            return recovered;
         }
-        return result;
     }
 
     @Override
