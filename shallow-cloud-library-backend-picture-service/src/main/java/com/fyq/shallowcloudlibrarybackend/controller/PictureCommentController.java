@@ -68,9 +68,17 @@ public class PictureCommentController {
     }
 
     @PostMapping("/list/page/vo")
-    public BaseResponse<Page<PictureCommentVO>> listCommentVOByPage(@RequestBody PictureCommentQueryRequest queryRequest) {
+    public BaseResponse<Page<PictureCommentVO>> listCommentVOByPage(@RequestBody PictureCommentQueryRequest queryRequest,
+                                                                     HttpServletRequest request) {
         ThrowUtils.throwIf(queryRequest == null, ErrorCode.PARAMS_ERROR);
-        Page<PictureCommentVO> voPage = pictureCommentService.listCommentVOByPage(queryRequest);
+        Long loginUserId = null;
+        try {
+            User loginUser = userFeignClient.getLoginUser(request);
+            loginUserId = loginUser.getId();
+        } catch (RuntimeException ignored) {
+            loginUserId = null;
+        }
+        Page<PictureCommentVO> voPage = pictureCommentService.listCommentVOByPage(queryRequest, loginUserId);
         return ResultUtils.success(voPage);
     }
 }

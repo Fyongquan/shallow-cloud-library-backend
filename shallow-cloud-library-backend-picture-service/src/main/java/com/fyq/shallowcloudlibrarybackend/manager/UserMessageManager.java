@@ -56,6 +56,24 @@ public class UserMessageManager {
                 MessageTypeEnum.COMMENT.getValue(), content, false);
     }
 
+    public void sendReplyCommentNotification(Picture picture, Long senderId, Long commentId,
+                                             String commentContent, Long replyUserId) {
+        if (picture == null || replyUserId == null || replyUserId <= 0) {
+            return;
+        }
+        String preview = StrUtil.blankToDefault(commentContent, "")
+                .replace('\n', ' ')
+                .trim();
+        if (preview.length() > 40) {
+            preview = preview.substring(0, 40) + "...";
+        }
+        String content = StrUtil.isBlank(preview)
+                ? String.format("你的评论收到了新回复（图片《%s》）", safePictureName(picture))
+                : String.format("你的评论收到了新回复（图片《%s》）：%s", safePictureName(picture), preview);
+        sendMessage(replyUserId, senderId, picture.getId(), commentId,
+                MessageTypeEnum.COMMENT.getValue(), content, false);
+    }
+
     public void sendReviewNotification(Picture picture, Integer reviewStatus, String reviewMessage, Long reviewerId) {
         if (picture == null || picture.getUserId() == null) {
             return;

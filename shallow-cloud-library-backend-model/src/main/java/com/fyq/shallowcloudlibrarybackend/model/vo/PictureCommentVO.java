@@ -27,6 +27,10 @@ public class PictureCommentVO implements Serializable {
 
     private String content;
 
+    private Long thumbCount;
+
+    private Boolean thumbed;
+
     private Date createTime;
 
     private Date updateTime;

@@ -16,6 +16,7 @@ import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.PictureCommentVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.PictureCommentService;
+import com.fyq.shallowcloudlibrarybackend.service.PictureCommentThumbService;
 import com.fyq.shallowcloudlibrarybackend.service.PictureService;
 import org.fyq.shallowcloudlibrarybackendserviceclient.service.UserFeignClient;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -53,14 +54,18 @@ public class PictureCommentServiceImpl extends ServiceImpl<PictureCommentMapper,
 
     private final StringRedisTemplate stringRedisTemplate;
 
+    private final PictureCommentThumbService pictureCommentThumbService;
+
     public PictureCommentServiceImpl(PictureService pictureService,
                                      UserFeignClient userFeignClient,
                                      UserMessageManager userMessageManager,
-                                     StringRedisTemplate stringRedisTemplate) {
+                                     StringRedisTemplate stringRedisTemplate,
+                                     PictureCommentThumbService pictureCommentThumbService) {
         this.pictureService = pictureService;
         this.userFeignClient = userFeignClient;
         this.userMessageManager = userMessageManager;
         this.stringRedisTemplate = stringRedisTemplate;
+        this.pictureCommentThumbService = pictureCommentThumbService;
     }
 
     @Override
@@ -71,9 +76,10 @@ public class PictureCommentServiceImpl extends ServiceImpl<PictureCommentMapper,
         long normalizedParentId = normalizeParentId(parentId);
         long normalizedRootId = ROOT_PARENT_ID;
         Long normalizedReplyUserId = null;
+        PictureComment parentComment = null;
 
         if (normalizedParentId > ROOT_PARENT_ID) {
-            PictureComment parentComment = this.getById(normalizedParentId);
+            parentComment = this.getById(normalizedParentId);
             ThrowUtils.throwIf(parentComment == null, ErrorCode.NOT_FOUND_ERROR, "父评论不存在");
             ThrowUtils.throwIf(!Objects.equals(parentComment.getPictureId(), pictureId), ErrorCode.PARAMS_ERROR, "父评论不属于当前图片");
 
@@ -100,8 +106,19 @@ public class PictureCommentServiceImpl extends ServiceImpl<PictureCommentMapper,
 
         syncCacheOnAdd(pictureComment);
         userMessageManager.sendCommentNotification(picture, loginUser.getId(), pictureComment.getId(), pictureComment.getContent());
+        if (parentComment != null
+                && normalizedReplyUserId != null
+                && !Objects.equals(normalizedReplyUserId, picture.getUserId())) {
+            userMessageManager.sendReplyCommentNotification(
+                    picture,
+                    loginUser.getId(),
+                    pictureComment.getId(),
+                    pictureComment.getContent(),
+                    normalizedReplyUserId
+            );
+        }
 
-        return getCommentVOById(pictureComment.getId());
+        return getCommentVOById(pictureComment.getId(), loginUser.getId());
     }
 
     @Override
@@ -149,11 +166,11 @@ public class PictureCommentServiceImpl extends ServiceImpl<PictureCommentMapper,
         boolean updated = this.updateById(updateComment);
         ThrowUtils.throwIf(!updated, ErrorCode.OPERATION_ERROR, "编辑评论失败");
 
-        return getCommentVOById(commentId);
+        return getCommentVOById(commentId, loginUser.getId());
     }
 
     @Override
-    public Page<PictureCommentVO> listCommentVOByPage(PictureCommentQueryRequest queryRequest) {
+    public Page<PictureCommentVO> listCommentVOByPage(PictureCommentQueryRequest queryRequest, Long loginUserId) {
         ThrowUtils.throwIf(queryRequest == null || queryRequest.getPictureId() == null
                 || queryRequest.getPictureId() <= 0, ErrorCode.PARAMS_ERROR);
 
@@ -188,7 +205,13 @@ public class PictureCommentServiceImpl extends ServiceImpl<PictureCommentMapper,
             return voPage;
         }
 
-        Map<Long, PictureCommentVO> commentVOMap = buildCommentVOMap(commentList);
+        List<Long> commentIdList = commentList.stream().map(PictureComment::getId).collect(Collectors.toList());
+        Map<Long, Long> thumbCountMap = pictureCommentThumbService.countByCommentIds(commentIdList);
+        Set<Long> thumbedCommentIdSet = new HashSet<>(
+                pictureCommentThumbService.listThumbedCommentIds(loginUserId, commentIdList)
+        );
+
+        Map<Long, PictureCommentVO> commentVOMap = buildCommentVOMap(commentList, thumbCountMap, thumbedCommentIdSet);
         Set<Long> selectedIdSet = commentList.stream().map(PictureComment::getId).collect(Collectors.toSet());
 
         List<PictureCommentVO> rootVOList = new ArrayList<>();
@@ -261,14 +284,27 @@ public class PictureCommentServiceImpl extends ServiceImpl<PictureCommentMapper,
         return getCommentLevel(parentComment) + 1;
     }
 
-    private PictureCommentVO getCommentVOById(Long commentId) {
+    private PictureCommentVO getCommentVOById(Long commentId, Long loginUserId) {
         PictureComment comment = this.getById(commentId);
-        ThrowUtils.throwIf(comment == null, ErrorCode.NOT_FOUND_ERROR, "评论不存在");
-        Map<Long, PictureCommentVO> voMap = buildCommentVOMap(Collections.singletonList(comment));
+        ThrowUtils.throwIf(comment == null, ErrorCode.NOT_FOUND_ERROR, "?????");
+        Map<Long, Long> thumbCountMap = new HashMap<>();
+        thumbCountMap.put(commentId, pictureCommentThumbService.countByCommentId(commentId));
+        Set<Long> thumbedCommentIdSet = new HashSet<>();
+        if (loginUserId != null && loginUserId > 0
+                && pictureCommentThumbService.hasThumb(commentId, loginUserId)) {
+            thumbedCommentIdSet.add(commentId);
+        }
+        Map<Long, PictureCommentVO> voMap = buildCommentVOMap(
+                Collections.singletonList(comment),
+                thumbCountMap,
+                thumbedCommentIdSet
+        );
         return voMap.get(commentId);
     }
 
-    private Map<Long, PictureCommentVO> buildCommentVOMap(List<PictureComment> comments) {
+    private Map<Long, PictureCommentVO> buildCommentVOMap(List<PictureComment> comments,
+                                                          Map<Long, Long> thumbCountMap,
+                                                          Set<Long> thumbedCommentIdSet) {
         if (CollUtil.isEmpty(comments)) {
             return Collections.emptyMap();
         }
@@ -296,6 +332,11 @@ public class PictureCommentServiceImpl extends ServiceImpl<PictureCommentMapper,
             vo.setUser(userVOMap.get(comment.getUserId()));
             vo.setReplyUser(userVOMap.get(comment.getReplyUserId()));
             vo.setChildren(new ArrayList<>());
+            Long currentCommentId = comment.getId();
+            vo.setThumbCount(thumbCountMap == null ? 0L : thumbCountMap.getOrDefault(currentCommentId, 0L));
+            vo.setThumbed(currentCommentId != null
+                    && thumbedCommentIdSet != null
+                    && thumbedCommentIdSet.contains(currentCommentId));
             result.put(comment.getId(), vo);
         });
         return result;

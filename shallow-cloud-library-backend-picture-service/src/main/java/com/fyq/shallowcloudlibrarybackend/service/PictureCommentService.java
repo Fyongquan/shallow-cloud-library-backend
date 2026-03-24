@@ -15,7 +15,7 @@ public interface PictureCommentService extends IService<PictureComment> {
 
     PictureCommentVO editComment(Long commentId, String content, User loginUser);
 
-    Page<PictureCommentVO> listCommentVOByPage(PictureCommentQueryRequest queryRequest);
+    Page<PictureCommentVO> listCommentVOByPage(PictureCommentQueryRequest queryRequest, Long loginUserId);
 
     long countByPictureId(Long pictureId);
 }
