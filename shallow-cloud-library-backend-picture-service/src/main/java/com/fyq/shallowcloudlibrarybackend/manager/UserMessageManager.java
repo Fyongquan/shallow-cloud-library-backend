@@ -1,6 +1,7 @@
 package com.fyq.shallowcloudlibrarybackend.manager;
 
 import cn.hutool.core.util.StrUtil;
+import com.fyq.shallowcloudlibrarybackend.model.entity.PictureComment;
 import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserMessageAddRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
 import com.fyq.shallowcloudlibrarybackend.model.enums.MessageTypeEnum;
@@ -54,6 +55,22 @@ public class UserMessageManager {
                 : String.format("你的图片《%s》收到了新评论：%s", safePictureName(picture), preview);
         sendMessage(picture.getUserId(), senderId, picture.getId(), commentId,
                 MessageTypeEnum.COMMENT.getValue(), content, false);
+    }
+
+    public void sendCommentThumbNotification(Picture picture, PictureComment pictureComment, Long senderId) {
+        if (picture == null || pictureComment == null || pictureComment.getUserId() == null) {
+            return;
+        }
+        String content = String.format("你的评论收到了新的点赞（图片《%s》）", safePictureName(picture));
+        sendMessage(
+                pictureComment.getUserId(),
+                senderId,
+                picture.getId(),
+                pictureComment.getId(),
+                MessageTypeEnum.LIKE.getValue(),
+                content,
+                false
+        );
     }
 
     public void sendReplyCommentNotification(Picture picture, Long senderId, Long commentId,
