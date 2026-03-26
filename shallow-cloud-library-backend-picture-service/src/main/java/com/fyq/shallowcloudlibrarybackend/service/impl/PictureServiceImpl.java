@@ -311,12 +311,14 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         Integer picHeight = pictureQueryRequest.getPicHeight();
         Double picScale = pictureQueryRequest.getPicScale();
         String picFormat = pictureQueryRequest.getPicFormat();
+        String picColor = pictureQueryRequest.getPicColor();
         String searchText = pictureQueryRequest.getSearchText();
         Long userId = pictureQueryRequest.getUserId();
         Integer reviewStatus = pictureQueryRequest.getReviewStatus();
         String reviewMessage = pictureQueryRequest.getReviewMessage();
         Long reviewerId = pictureQueryRequest.getReviewerId();
         Long spaceId = pictureQueryRequest.getSpaceId();
+        Long searchSpaceId = pictureQueryRequest.getSearchSpaceId();
         Boolean nullSpaceId = pictureQueryRequest.getNullSpaceId();
         Boolean publishToPublic = pictureQueryRequest.getPublishToPublic();
         Boolean publicVisibleOnly = pictureQueryRequest.getPublicVisibleOnly();
@@ -338,6 +340,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         queryWrapper.eq(ObjUtil.isNotEmpty(id), "id", id)
                 .eq(ObjUtil.isNotEmpty(userId), "userId", userId)
                 .eq(ObjUtil.isNotEmpty(spaceId), "spaceId", spaceId)
+                .eq(ObjUtil.isNotEmpty(searchSpaceId), "spaceId", searchSpaceId)
                 .isNull(Boolean.TRUE.equals(nullSpaceId), "spaceId")
                 .eq(ObjUtil.isNotEmpty(publishToPublic), "publishToPublic", Boolean.TRUE.equals(publishToPublic) ? 1 : 0)
                 .like(ObjUtil.isNotEmpty(name), "name", name)
@@ -353,6 +356,12 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 .eq(ObjUtil.isNotEmpty(reviewerId), "reviewerId", reviewerId)
                 .ge(ObjUtil.isNotEmpty(startEditTime), "editTime", startEditTime)
                 .lt(ObjUtil.isNotEmpty(endEditTime), "editTime", endEditTime);
+        if (StrUtil.isNotBlank(picColor)) {
+            String normalizedColor = StrUtil.trim(picColor).toUpperCase();
+            queryWrapper.and(colorQw -> colorQw.eq("picColor", normalizedColor)
+                    .or()
+                    .like("picColorPalette", "\"" + normalizedColor + "\""));
+        }
         if (Boolean.TRUE.equals(favorOnly)) {
             ThrowUtils.throwIf(favorUserId == null || favorUserId <= 0, ErrorCode.PARAMS_ERROR);
             queryWrapper.inSql("id", "SELECT pictureId FROM picture_favor WHERE userId = "

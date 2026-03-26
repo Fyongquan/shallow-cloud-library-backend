@@ -47,6 +47,9 @@ public class PictureQueryRequest extends PageRequest implements Serializable {
     // 图片格式
     private String picFormat;
 
+    // 鍥剧墖棰滆壊
+    private String picColor;
+
     // 图片搜索文本（同时搜索名称、简介等）
     private String searchText;
 
@@ -62,6 +65,9 @@ public class PictureQueryRequest extends PageRequest implements Serializable {
     private Date reviewTime;
 
     private Long spaceId;
+
+    // 鍏叡鍥惧簱涓嬫寜绌洪棿 id 绛涢€?
+    private Long searchSpaceId;
 
     private Boolean nullSpaceId;
 
