@@ -26,4 +26,7 @@ public interface SpaceFeignClient {
 
     @PostMapping("/stats/update")
     Boolean updateStats(@RequestBody SpaceStatsUpdateRequest request);
+
+    @GetMapping("/stats/total_count")
+    Long getTotalSpaceCount();
 }

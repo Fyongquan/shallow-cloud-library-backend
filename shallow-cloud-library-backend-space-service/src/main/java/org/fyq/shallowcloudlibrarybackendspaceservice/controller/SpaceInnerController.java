@@ -79,6 +79,11 @@ public class SpaceInnerController {
         return spaceService.updateById(updateSpace);
     }
 
+    @GetMapping("/stats/total_count")
+    public Long getTotalSpaceCount() {
+        return spaceService.lambdaQuery().count();
+    }
+
     private User buildLoginUser(Long userId, String userRole) {
         User user = new User();
         user.setId(userId);

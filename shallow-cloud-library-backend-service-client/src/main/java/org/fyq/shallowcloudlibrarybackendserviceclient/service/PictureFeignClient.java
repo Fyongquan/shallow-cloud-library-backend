@@ -5,7 +5,9 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.space.analyze.SpaceSizeAnaly
 import com.fyq.shallowcloudlibrarybackend.model.dto.space.analyze.SpaceTagAnalyzeRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.space.analyze.SpaceUsageAnalyzeRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.space.analyze.SpaceUserAnalyzeRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.dashboard.PlatformOverviewRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
+import com.fyq.shallowcloudlibrarybackend.model.vo.dashboard.PlatformPictureStatsVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.space.analyze.SpaceCategoryAnalyzeResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,4 +38,7 @@ public interface PictureFeignClient {
 
     @PostMapping("/analyze/query_space_user")
     List<Map<String, Object>> querySpaceUserAnalyze(@RequestBody SpaceUserAnalyzeRequest request);
+
+    @PostMapping("/stats/platform")
+    PlatformPictureStatsVO getPlatformPictureStats(@RequestBody PlatformOverviewRequest request);
 }

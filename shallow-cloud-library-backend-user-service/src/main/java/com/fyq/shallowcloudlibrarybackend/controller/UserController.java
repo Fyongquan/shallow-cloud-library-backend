@@ -1,6 +1,7 @@
 package com.fyq.shallowcloudlibrarybackend.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fyq.shallowcloudlibrarybackend.annotation.AuthCheck;
 import com.fyq.shallowcloudlibrarybackend.common.AuthTokenPayload;
 import com.fyq.shallowcloudlibrarybackend.common.AuthTokenUtils;
@@ -11,15 +12,22 @@ import com.fyq.shallowcloudlibrarybackend.common.ResultUtils;
 import com.fyq.shallowcloudlibrarybackend.constant.AuthConstant;
 import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
+import com.fyq.shallowcloudlibrarybackend.mapper.UserMapper;
+import com.fyq.shallowcloudlibrarybackend.model.dto.dashboard.PlatformOverviewRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.user.*;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.LoginUserVO;
+import com.fyq.shallowcloudlibrarybackend.model.vo.dashboard.PlatformOverviewDailyStatVO;
+import com.fyq.shallowcloudlibrarybackend.model.vo.dashboard.PlatformOverviewVO;
+import com.fyq.shallowcloudlibrarybackend.model.vo.dashboard.PlatformPictureStatsVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserScoreInfoVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.UserScoreRecordVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.VipPackageVO;
 import com.fyq.shallowcloudlibrarybackend.service.UserScoreService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.PictureFeignClient;
+import org.fyq.shallowcloudlibrarybackendserviceclient.service.SpaceFeignClient;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,7 +37,13 @@ import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * UserController
@@ -50,13 +64,23 @@ public class UserController {
     @Value("${auth.token.expire-seconds:2592000}")
     private long tokenExpireSeconds;
 
-    private UserService userService;
+    private final UserService userService;
     private final UserScoreService userScoreService;
+    private final UserMapper userMapper;
+    private final PictureFeignClient pictureFeignClient;
+    private final SpaceFeignClient spaceFeignClient;
 
     @Autowired
-    public UserController(UserService userService, UserScoreService userScoreService) {
+    public UserController(UserService userService,
+                          UserScoreService userScoreService,
+                          UserMapper userMapper,
+                          PictureFeignClient pictureFeignClient,
+                          SpaceFeignClient spaceFeignClient) {
         this.userService = userService;
         this.userScoreService = userScoreService;
+        this.userMapper = userMapper;
+        this.pictureFeignClient = pictureFeignClient;
+        this.spaceFeignClient = spaceFeignClient;
     }
 
     /**
@@ -279,6 +303,84 @@ public class UserController {
 
     }
 
+    /**
+     * 管理员平台数据总览
+     */
+    @GetMapping("/dashboard/platform/overview")
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    public BaseResponse<PlatformOverviewVO> getPlatformOverview(
+            @RequestParam(value = "days", required = false) Integer days) {
+        int normalizedDays = normalizeDays(days);
+        LocalDate today = LocalDate.now();
+        LocalDate startDate = today.minusDays(normalizedDays - 1L);
+        LocalDateTime startTime = startDate.atStartOfDay();
+        LocalDateTime endTimeExclusive = today.plusDays(1L).atStartOfDay();
+
+        long totalUserCount = userService.count();
+        long recentNewUserCount = userService.lambdaQuery()
+                .ge(User::getCreateTime, startTime)
+                .lt(User::getCreateTime, endTimeExclusive)
+                .count();
+
+        PlatformOverviewRequest pictureRequest = new PlatformOverviewRequest();
+        pictureRequest.setDays(normalizedDays);
+        PlatformPictureStatsVO pictureStats = pictureFeignClient.getPlatformPictureStats(pictureRequest);
+        if (pictureStats == null) {
+            pictureStats = new PlatformPictureStatsVO();
+        }
+
+        long totalSpaceCount = Optional.ofNullable(spaceFeignClient.getTotalSpaceCount()).orElse(0L);
+
+        QueryWrapper<User> userDailyWrapper = new QueryWrapper<>();
+        userDailyWrapper.select("DATE_FORMAT(createTime, '%Y-%m-%d') as day", "count(*) as newUserCount")
+                .ge("createTime", startTime)
+                .lt("createTime", endTimeExclusive)
+                .groupBy("day")
+                .orderByAsc("day");
+        List<Map<String, Object>> rawUserDailyList = userMapper.selectMaps(userDailyWrapper);
+        Map<String, Long> userDailyMap = new HashMap<>();
+        for (Map<String, Object> row : rawUserDailyList) {
+            if (row.get("day") == null) {
+                continue;
+            }
+            long value = row.get("newUserCount") == null ? 0L : ((Number) row.get("newUserCount")).longValue();
+            userDailyMap.put(String.valueOf(row.get("day")), value);
+        }
+
+        Map<String, PlatformOverviewDailyStatVO> pictureDailyMap = new HashMap<>();
+        if (pictureStats.getDailyStats() != null) {
+            for (PlatformOverviewDailyStatVO row : pictureStats.getDailyStats()) {
+                if (row != null && row.getDay() != null) {
+                    pictureDailyMap.put(row.getDay(), row);
+                }
+            }
+        }
+
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+        List<PlatformOverviewDailyStatVO> mergedDailyStats = new java.util.ArrayList<>();
+        for (int i = 0; i < normalizedDays; i++) {
+            String day = startDate.plusDays(i).format(formatter);
+            PlatformOverviewDailyStatVO pictureDay = pictureDailyMap.get(day);
+            PlatformOverviewDailyStatVO item = new PlatformOverviewDailyStatVO();
+            item.setDay(day);
+            item.setNewUserCount(userDailyMap.getOrDefault(day, 0L));
+            item.setUploadCount(pictureDay == null || pictureDay.getUploadCount() == null ? 0L : pictureDay.getUploadCount());
+            item.setActiveUserCount(
+                    pictureDay == null || pictureDay.getActiveUserCount() == null ? 0L : pictureDay.getActiveUserCount());
+            mergedDailyStats.add(item);
+        }
+
+        PlatformOverviewVO result = new PlatformOverviewVO();
+        result.setTotalUserCount(totalUserCount);
+        result.setTotalPictureCount(Optional.ofNullable(pictureStats.getTotalPictureCount()).orElse(0L));
+        result.setTotalSpaceCount(totalSpaceCount);
+        result.setRecentNewUserCount(recentNewUserCount);
+        result.setRecentUploadCount(Optional.ofNullable(pictureStats.getRecentUploadCount()).orElse(0L));
+        result.setRecentActiveUserCount(Optional.ofNullable(pictureStats.getRecentActiveUserCount()).orElse(0L));
+        result.setDailyStats(mergedDailyStats);
+        return ResultUtils.success(result);
+    }
+
     private void writeAuthCookie(HttpServletResponse response, User loginUser) {
         AuthTokenPayload authTokenPayload = new AuthTokenPayload(
                 loginUser.getId(),
@@ -303,5 +405,12 @@ public class UserController {
                 .maxAge(0)
                 .build();
         response.addHeader("Set-Cookie", authCookie.toString());
+    }
+
+    private int normalizeDays(Integer days) {
+        if (days == null) {
+            return 7;
+        }
+        return Math.min(Math.max(days, 1), 30);
     }
 }
