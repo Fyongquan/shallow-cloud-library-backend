@@ -53,8 +53,7 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
             checkSpaceAnalyzeAuth(request, loginUser);
             List<Object> pictureObjList = pictureFeignClient.getPictureObjList(request);
             long usedSize = pictureObjList.stream()
-                    .filter(obj -> obj != null)
-                    .mapToLong(obj -> ((Number) obj).longValue())
+                    .mapToLong(this::safeObjectToLong)
                     .sum();
             long usedCount = pictureObjList.size();
             SpaceUsageAnalyzeResponse response = new SpaceUsageAnalyzeResponse();
@@ -131,7 +130,7 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
         return pictureFeignClient.querySpaceUserAnalyze(request).stream()
                 .map(result -> new SpaceUserAnalyzeResponse(
                         String.valueOf(result.get("period")),
-                        ((Number) result.get("count")).longValue()))
+                        safeObjectToLong(result.get("count"))))
                 .collect(Collectors.toList());
     }
 
@@ -141,7 +140,13 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
         ThrowUtils.throwIf(!isAdmin(loginUser), ErrorCode.NO_AUTH_ERROR);
         int topN = request.getTopN() == null ? 10 : request.getTopN();
         ThrowUtils.throwIf(topN <= 0 || topN > 50, ErrorCode.PARAMS_ERROR, "排行数量超出限制");
+        if (request.isQueryPublic()) {
+            return List.of();
+        }
         QueryWrapper<Space> queryWrapper = new QueryWrapper<>();
+        if (!request.isQueryAll() && request.getSpaceId() != null && request.getSpaceId() > 0) {
+            queryWrapper.eq("id", request.getSpaceId());
+        }
         queryWrapper.select("id", "spaceName", "userId", "totalSize", "totalCount", "maxSize", "maxCount")
                 .orderByDesc("totalSize")
                 .last("limit " + topN);
@@ -163,6 +168,20 @@ public class SpaceAnalyzeServiceImpl extends ServiceImpl<SpaceMapper, Space> imp
 
     private long safeLong(Long value) {
         return value == null ? 0L : value;
+    }
+
+    private long safeObjectToLong(Object value) {
+        if (value == null) {
+            return 0L;
+        }
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        String text = String.valueOf(value).trim();
+        if (text.isEmpty()) {
+            return 0L;
+        }
+        return NumberUtil.parseNumber(text).longValue();
     }
 
     private boolean isAdmin(User loginUser) {
