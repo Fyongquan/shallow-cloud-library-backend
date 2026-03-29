@@ -13,6 +13,7 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceAddRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceEditRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceLevel;
 import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceUpgradeRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceUpdateRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
@@ -157,6 +158,17 @@ public class SpaceController {
         spaceService.checkSpaceAuth(loginUser, oldSpace);
         boolean result = spaceService.updateById(space);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        return ResultUtils.success(true);
+    }
+
+    @PostMapping("/upgrade")
+    public BaseResponse<Boolean> upgradeSpace(@RequestBody SpaceUpgradeRequest spaceUpgradeRequest,
+                                              HttpServletRequest request) {
+        ThrowUtils.throwIf(spaceUpgradeRequest == null || spaceUpgradeRequest.getId() == null
+                || spaceUpgradeRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
+        User loginUser = userFeignClient.getLoginUser(request);
+        boolean result = spaceService.upgradeSpace(spaceUpgradeRequest, loginUser);
+        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "空间升级失败");
         return ResultUtils.success(true);
     }
 

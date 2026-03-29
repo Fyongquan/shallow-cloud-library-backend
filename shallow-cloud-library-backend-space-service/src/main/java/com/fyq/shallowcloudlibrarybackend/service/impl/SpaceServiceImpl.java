@@ -15,6 +15,7 @@ import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
 import com.fyq.shallowcloudlibrarybackend.mapper.SpaceMapper;
 import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceAddRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceUpgradeRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
 import com.fyq.shallowcloudlibrarybackend.model.entity.SpaceUser;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
@@ -26,6 +27,7 @@ import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceService;
 import com.fyq.shallowcloudlibrarybackend.service.SpaceUserService;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -94,6 +96,41 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
             ThrowUtils.throwIf(!saveResult, ErrorCode.OPERATION_ERROR, "创建团队成员记录失败");
         }
         return space.getId();
+    }
+
+    @Override
+    public boolean upgradeSpace(SpaceUpgradeRequest spaceUpgradeRequest, User loginUser) {
+        ThrowUtils.throwIf(spaceUpgradeRequest == null || spaceUpgradeRequest.getId() == null
+                        || spaceUpgradeRequest.getId() <= 0,
+                ErrorCode.PARAMS_ERROR);
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
+
+        Space oldSpace = this.getById(spaceUpgradeRequest.getId());
+        ThrowUtils.throwIf(oldSpace == null, ErrorCode.NOT_FOUND_ERROR, "空间不存在");
+
+        // 空间升级仅允许平台管理员或空间创建者执行
+        boolean canUpgrade = isAdmin(loginUser) || loginUser.getId().equals(oldSpace.getUserId());
+        ThrowUtils.throwIf(!canUpgrade, ErrorCode.NO_AUTH_ERROR, "仅空间创建者可升级空间");
+
+        SpaceLevelEnum currentLevelEnum = SpaceLevelEnum.getEnumByValue(oldSpace.getSpaceLevel());
+        ThrowUtils.throwIf(currentLevelEnum == null, ErrorCode.SYSTEM_ERROR, "当前空间等级异常");
+
+        Integer targetLevelValue = spaceUpgradeRequest.getTargetSpaceLevel();
+        if (targetLevelValue == null) {
+            targetLevelValue = currentLevelEnum.getValue() + 1;
+        }
+        SpaceLevelEnum targetLevelEnum = SpaceLevelEnum.getEnumByValue(targetLevelValue);
+        ThrowUtils.throwIf(targetLevelEnum == null, ErrorCode.PARAMS_ERROR, "目标空间等级不存在");
+        ThrowUtils.throwIf(targetLevelEnum.getValue() <= currentLevelEnum.getValue(),
+                ErrorCode.PARAMS_ERROR, "目标空间等级必须高于当前等级");
+
+        Space updateSpace = new Space();
+        updateSpace.setId(oldSpace.getId());
+        updateSpace.setSpaceLevel(targetLevelEnum.getValue());
+        updateSpace.setMaxCount(targetLevelEnum.getMaxCount());
+        updateSpace.setMaxSize(targetLevelEnum.getMaxSize());
+        updateSpace.setEditTime(new Date());
+        return this.updateById(updateSpace);
     }
 
     @Override

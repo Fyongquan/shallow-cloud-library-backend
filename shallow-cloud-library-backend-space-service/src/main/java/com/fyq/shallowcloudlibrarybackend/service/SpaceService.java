@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceAddRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceQueryRequest;
+import com.fyq.shallowcloudlibrarybackend.model.dto.space.SpaceUpgradeRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Space;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
 import com.fyq.shallowcloudlibrarybackend.model.vo.SpaceVO;
@@ -18,6 +19,8 @@ import jakarta.servlet.http.HttpServletRequest;
 public interface SpaceService extends IService<Space> {
 
     long addSpace(SpaceAddRequest spaceAddRequest, User loginUser);
+
+    boolean upgradeSpace(SpaceUpgradeRequest spaceUpgradeRequest, User loginUser);
 
     void validSpace(Space space, boolean add);
 
