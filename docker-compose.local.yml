@@ -1,0 +1,75 @@
+name: shallow-cloud-library-local
+
+services:
+  nacos:
+    image: nacos/nacos-server:v2.1.1-slim
+    container_name: shallow-local-nacos
+    environment:
+      - MODE=standalone
+      - TZ=${TZ:-Asia/Shanghai}
+      - JVM_XMS=${NACOS_JVM_XMS:-256m}
+      - JVM_XMX=${NACOS_JVM_XMX:-256m}
+      - JVM_XMN=${NACOS_JVM_XMN:-128m}
+      - NACOS_AUTH_ENABLE=${NACOS_AUTH_ENABLE:-true}
+      - NACOS_AUTH_IDENTITY_KEY=${NACOS_AUTH_IDENTITY_KEY:-shallow}
+      - NACOS_AUTH_IDENTITY_VALUE=${NACOS_AUTH_IDENTITY_VALUE:-shallow}
+      - NACOS_AUTH_TOKEN=${NACOS_AUTH_TOKEN:-change-me-local-nacos-token}
+    ports:
+      - "${LOCAL_NACOS_PORT:-8848}:8848"
+      - "${LOCAL_NACOS_GRPC_PORT:-9848}:9848"
+    volumes:
+      - ./services/nacos/logs:/home/nacos/logs
+    restart: unless-stopped
+    networks:
+      - shallow-local-network
+
+  mysql:
+    image: mysql:8.0
+    container_name: shallow-local-mysql
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --max_connections=1000
+    environment:
+      - MYSQL_ROOT_PASSWORD=${LOCAL_MYSQL_ROOT_PASSWORD:-change-me-local-mysql}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-shallow-cloud-library}
+    ports:
+      - "${LOCAL_MYSQL_PORT:-33066}:3306"
+    volumes:
+      - shallow-local-mysql-data:/var/lib/mysql
+      - shallow-local-mysql-files:/var/lib/mysql-files
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${LOCAL_MYSQL_ROOT_PASSWORD:-change-me-local-mysql}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - shallow-local-network
+
+  redis:
+    image: redis:7.0
+    container_name: shallow-local-redis
+    command: redis-server --requirepass ${LOCAL_REDIS_PASSWORD:-change-me-local-redis} --appendonly yes
+    ports:
+      - "${LOCAL_REDIS_PORT:-16379}:6379"
+    volumes:
+      - shallow-local-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${LOCAL_REDIS_PASSWORD:-change-me-local-redis}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - shallow-local-network
+
+networks:
+  shallow-local-network:
+    driver: bridge
+
+volumes:
+  shallow-local-mysql-data:
+  shallow-local-mysql-files:
+  shallow-local-redis-data:

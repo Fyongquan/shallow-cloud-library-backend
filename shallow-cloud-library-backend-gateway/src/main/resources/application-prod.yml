@@ -1,0 +1,26 @@
+spring:
+  config:
+    import: optional:file:${SHALLOW_BACKEND_SECRETS_FILE:}
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER_ADDR:nacos:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+        prefer-ip-address: true
+        ip: ${NACOS_REGISTER_IP:}
+  data:
+    redis:
+      database: ${REDIS_DATABASE:1}
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      timeout: 5000
+      password: ${REDIS_PASSWORD:}
+
+knife4j:
+  gateway:
+    enabled: ${KNIFE4J_GATEWAY_ENABLED:false}
+
+logging:
+  level:
+    root: INFO
