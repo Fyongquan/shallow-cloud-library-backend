@@ -32,6 +32,7 @@ services:
     volumes:
       - ./services/mysql/data:/var/lib/mysql
       - ./services/mysql/conf/my.cnf:/etc/mysql/my.cnf
+      - ./services/mysql/files:/var/lib/mysql-files
     ports:
       - "${MYSQL_PUBLIC_PORT:-33066}:3306"
     healthcheck:
