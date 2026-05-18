@@ -38,7 +38,9 @@ knife4j:
 
 logging:
   level:
-    root: INFO
+    root: WARN
+  pattern:
+    dateformat: yyyy-MM-dd HH:mm:ss.SSS
 
 cos:
   client:
