@@ -31,7 +31,6 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureEditByBatchRe
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureReviewRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureShareRequest;
-import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.user.UserScoreChangeRequest;
 import com.fyq.shallowcloudlibrarybackend.model.entity.Picture;
@@ -234,54 +233,30 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         MultipartFile multipartFile = buildMultipartFileByUrl(fileUrl, 1);
         return uploadPicture(multipartFile, pictureUploadRequest, loginUser);
     }
-
     @Override
-    public Integer uploadPictureByBatch(PictureUploadByBatchRequest pictureUploadByBatchRequest, User loginUser) {
-        ThrowUtils.throwIf(pictureUploadByBatchRequest == null, ErrorCode.PARAMS_ERROR);
+    public Integer uploadPictureByBatch(MultipartFile[] multipartFiles, PictureUploadRequest pictureUploadRequest, User loginUser) {
+        ThrowUtils.throwIf(multipartFiles == null || multipartFiles.length == 0, ErrorCode.PARAMS_ERROR, "no files selected");
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NO_AUTH_ERROR);
-        String searchText = pictureUploadByBatchRequest.getSearchText();
-        Integer count = pictureUploadByBatchRequest.getCount();
-        ThrowUtils.throwIf(StrUtil.isBlank(searchText), ErrorCode.PARAMS_ERROR, "搜索关键词不能为空");
-        if (count == null) {
-            count = 10;
-        }
-        ThrowUtils.throwIf(count <= 0 || count > 30, ErrorCode.PARAMS_ERROR, "抓取数量超出限制");
-        String namePrefix = pictureUploadByBatchRequest.getNamePrefix();
-        if (StrUtil.isBlank(namePrefix)) {
-            namePrefix = searchText;
-        }
-        String fetchUrl = String.format("https://cn.bing.com/images/async?q=%s&mmasync=1",
-                URLUtil.encodeQuery(searchText, java.nio.charset.StandardCharsets.UTF_8));
-        Document document;
-        try {
-            document = Jsoup.connect(fetchUrl).timeout(5000).get();
-        } catch (Exception e) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "获取批量图片失败");
-        }
-        Element imageContainer = document.getElementsByClass("dgControl").first();
-        ThrowUtils.throwIf(ObjUtil.isEmpty(imageContainer), ErrorCode.OPERATION_ERROR, "获取批量图片失败");
-        Elements imageElementList = imageContainer.select("img.mimg");
         int uploadCount = 0;
-        for (Element imageElement : imageElementList) {
-            if (uploadCount >= count) {
-                break;
-            }
-            String fileUrl = imageElement.attr("src");
-            if (StrUtil.isBlank(fileUrl) || !fileUrl.startsWith("http")) {
+        String picName = pictureUploadRequest == null ? null : pictureUploadRequest.getPicName();
+        for (int i = 0; i < multipartFiles.length; i++) {
+            MultipartFile multipartFile = multipartFiles[i];
+            if (multipartFile == null || multipartFile.isEmpty()) {
                 continue;
             }
-            int queryIndex = fileUrl.indexOf("?");
-            if (queryIndex > -1) {
-                fileUrl = fileUrl.substring(0, queryIndex);
+            PictureUploadRequest singleUploadRequest = new PictureUploadRequest();
+            if (pictureUploadRequest != null) {
+                singleUploadRequest.setSpaceId(pictureUploadRequest.getSpaceId());
+                singleUploadRequest.setPublishToPublic(pictureUploadRequest.getPublishToPublic());
+            }
+            if (StrUtil.isNotBlank(picName)) {
+                singleUploadRequest.setPicName(picName + "_" + (uploadCount + 1));
             }
             try {
-                MultipartFile multipartFile = buildMultipartFileByUrl(fileUrl, uploadCount + 1);
-                PictureUploadRequest pictureUploadRequest = new PictureUploadRequest();
-                pictureUploadRequest.setPicName(namePrefix + (uploadCount + 1));
-                this.uploadPicture(multipartFile, pictureUploadRequest, loginUser);
+                this.uploadPicture(multipartFile, singleUploadRequest, loginUser);
                 uploadCount++;
             } catch (Exception ignored) {
-                // 单张抓取失败时跳过，继续处理后续图片
+                // Skip failed files and continue with the remaining uploads.
             }
         }
         return uploadCount;

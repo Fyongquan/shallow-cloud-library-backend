@@ -9,7 +9,6 @@ import com.fyq.shallowcloudlibrarybackend.model.dto.picture.CreatePictureOutPain
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureQueryRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureReviewRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureShareRequest;
-import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadByBatchRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.picture.PictureUploadRequest;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.CreateOutPaintingTaskResponse;
 import com.fyq.shallowcloudlibrarybackend.api.aliyunai.model.Text2ImageTaskRequest;
@@ -53,7 +52,7 @@ public interface PictureService extends IService<Picture> {
      * @param loginUser 当前用户
      * @return 成功上传数量
      */
-    Integer uploadPictureByBatch(PictureUploadByBatchRequest pictureUploadByBatchRequest, User loginUser);
+    Integer uploadPictureByBatch(MultipartFile[] multipartFiles, PictureUploadRequest pictureUploadRequest, User loginUser);
     
     /**
      * @param pictureQueryRequest: 
