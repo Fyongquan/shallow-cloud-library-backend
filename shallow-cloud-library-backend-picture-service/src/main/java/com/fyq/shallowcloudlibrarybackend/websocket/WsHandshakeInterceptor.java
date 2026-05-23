@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.fyq.shallowcloudlibrarybackendserviceclient.model.SpacePermissionCheckRequest;
 import org.fyq.shallowcloudlibrarybackendserviceclient.service.SpaceFeignClient;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
@@ -50,48 +51,58 @@ public class WsHandshakeInterceptor implements HandshakeInterceptor {
     public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response, WebSocketHandler wsHandler,
                                    Map<String, Object> attributes) {
         if (!(request instanceof ServletServerHttpRequest servletRequest)) {
-            return false;
+            return reject(response, HttpStatus.BAD_REQUEST, "WebSocket handshake failed, unsupported request type");
         }
         HttpServletRequest httpServletRequest = servletRequest.getServletRequest();
         String pictureIdParam = httpServletRequest.getParameter("pictureId");
         if (StrUtil.isBlank(pictureIdParam)) {
-            log.warn("WebSocket handshake failed, missing pictureId");
-            return false;
+            return reject(response, HttpStatus.BAD_REQUEST, "WebSocket handshake failed, missing pictureId");
         }
         Long pictureId;
         try {
             pictureId = Long.valueOf(pictureIdParam);
         } catch (NumberFormatException e) {
-            log.warn("WebSocket handshake failed, invalid pictureId: {}", pictureIdParam);
-            return false;
+            return reject(response, HttpStatus.BAD_REQUEST,
+                    "WebSocket handshake failed, invalid pictureId: " + pictureIdParam);
+        }
+        User loginUser;
+        try {
+            loginUser = getLoginUser(httpServletRequest);
+        } catch (RuntimeException e) {
+            return reject(response, HttpStatus.UNAUTHORIZED,
+                    "WebSocket handshake failed, invalid auth token: " + e.getMessage());
+        }
+        if (loginUser == null || loginUser.getId() == null) {
+            return reject(response, HttpStatus.UNAUTHORIZED, "WebSocket handshake failed, missing login user");
         }
         try {
-            User loginUser = getLoginUser(httpServletRequest);
             Picture picture = pictureService.getById(pictureId);
             if (ObjUtil.isEmpty(picture)) {
-                log.warn("WebSocket handshake failed, picture not found: {}", pictureId);
-                return false;
+                return reject(response, HttpStatus.NOT_FOUND,
+                        "WebSocket handshake failed, picture not found: " + pictureId);
             }
             Long spaceId = picture.getSpaceId();
             if (spaceId == null) {
-                log.warn("WebSocket handshake failed, picture does not belong to a team space: {}", pictureId);
-                return false;
+                return reject(response, HttpStatus.FORBIDDEN,
+                        "WebSocket handshake failed, picture does not belong to a team space: " + pictureId);
             }
             Space space = spaceFeignClient.getById(spaceId);
             if (ObjUtil.isEmpty(space) || !SpaceTypeEnum.TEAM.getValue().equals(space.getSpaceType())) {
-                log.warn("WebSocket handshake failed, picture does not belong to a team space: {}", pictureId);
-                return false;
+                return reject(response, HttpStatus.FORBIDDEN,
+                        "WebSocket handshake failed, picture does not belong to a team space: " + pictureId);
             }
             if (!hasSpacePermission(loginUser, spaceId, SpaceUserPermissionConstant.PICTURE_EDIT)) {
-                log.warn("WebSocket handshake failed, user has no edit permission: userId={}, pictureId={}", loginUser.getId(), pictureId);
-                return false;
+                return reject(response, HttpStatus.FORBIDDEN,
+                        "WebSocket handshake failed, user has no edit permission: userId=" + loginUser.getId()
+                                + ", pictureId=" + pictureId);
             }
             attributes.put("user", loginUser);
             attributes.put("userId", loginUser.getId());
             attributes.put("pictureId", pictureId);
             return true;
         } catch (RuntimeException e) {
-            log.warn("WebSocket handshake failed: {}", e.getMessage());
+            response.setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR);
+            log.warn("WebSocket handshake failed due to internal error", e);
             return false;
         }
     }
@@ -141,5 +152,11 @@ public class WsHandshakeInterceptor implements HandshakeInterceptor {
         request.setSpaceId(spaceId);
         request.setPermission(permission);
         return Boolean.TRUE.equals(spaceFeignClient.hasPermission(request));
+    }
+
+    private boolean reject(ServerHttpResponse response, HttpStatus status, String message) {
+        response.setStatusCode(status);
+        log.warn(message);
+        return false;
     }
 }

@@ -1,6 +1,7 @@
 package com.fyq.shallowcloudlibrarybackend.websocket;
 
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
@@ -61,10 +62,11 @@ public class PictureEditHandler extends TextWebSocketHandler {
             session.close(CloseStatus.BAD_DATA);
             return;
         }
+        user = resolveSessionUser(session, user);
         pictureSessions.computeIfAbsent(pictureId, key -> ConcurrentHashMap.newKeySet()).add(session);
         broadcastToPicture(pictureId, PictureEditResponseMessage.info(
                 userFeignClient.getUserVO(user),
-                String.format("%s 加入了协同编辑", user.getUserName())
+                String.format("%s 加入了协同编辑", getDisplayName(user))
         ));
         syncPictureStatus(pictureId);
     }
@@ -106,13 +108,13 @@ public class PictureEditHandler extends TextWebSocketHandler {
         if (released && user != null) {
             broadcastToPicture(pictureId, PictureEditResponseMessage.exitEdit(
                     userFeignClient.getUserVO(user),
-                    String.format("%s 已退出当前图片编辑", user.getUserName())
+                    String.format("%s 已退出当前图片编辑", getDisplayName(user))
             ));
         }
         if (user != null) {
             broadcastToPicture(pictureId, PictureEditResponseMessage.info(
                     userFeignClient.getUserVO(user),
-                    String.format("%s 离开了协同编辑", user.getUserName())
+                    String.format("%s 离开了协同编辑", getDisplayName(user))
             ));
         }
         syncPictureStatus(pictureId);
@@ -125,13 +127,13 @@ public class PictureEditHandler extends TextWebSocketHandler {
         if (editingUserId == null || editingUserId.equals(user.getId())) {
             broadcastToPicture(pictureId, PictureEditResponseMessage.enterEdit(
                     userFeignClient.getUserVO(user),
-                    String.format("%s 开始编辑当前图片", user.getUserName())
+                    String.format("%s 开始编辑当前图片", getDisplayName(user))
             ));
             syncPictureStatus(pictureId);
             return;
         }
         User editingUser = userFeignClient.getById(editingUserId);
-        String userName = editingUser != null ? editingUser.getUserName() : "其他成员";
+        String userName = editingUser != null ? getDisplayName(editingUser) : "其他成员";
         sendMessage(session, PictureEditResponseMessage.error(String.format("%s 正在编辑当前图片，请稍后再试", userName)));
         sendPictureStatus(session, pictureId);
     }
@@ -154,7 +156,7 @@ public class PictureEditHandler extends TextWebSocketHandler {
                 pictureId,
                 PictureEditResponseMessage.editAction(
                         userFeignClient.getUserVO(user),
-                        String.format("%s ?? %s", user.getUserName(), actionEnum.getText()),
+                        String.format("%s %s", getDisplayName(user), actionEnum.getText()),
                         actionEnum.getValue()
                 ),
                 session
@@ -167,7 +169,7 @@ public class PictureEditHandler extends TextWebSocketHandler {
         if (releaseEditingIfNecessary(user, pictureId)) {
             broadcastToPicture(pictureId, PictureEditResponseMessage.exitEdit(
                     userFeignClient.getUserVO(user),
-                    String.format("%s 已完成编辑并退出当前图片", user.getUserName())
+                    String.format("%s 已完成编辑并退出当前图片", getDisplayName(user))
             ));
             syncPictureStatus(pictureId);
             return;
@@ -267,6 +269,38 @@ public class PictureEditHandler extends TextWebSocketHandler {
 
     private User getSessionUser(WebSocketSession session) {
         return (User) session.getAttributes().get("user");
+    }
+
+    private User resolveSessionUser(WebSocketSession session, User sessionUser) {
+        if (sessionUser == null || sessionUser.getId() == null) {
+            return sessionUser;
+        }
+        try {
+            User fullUser = userFeignClient.getById(sessionUser.getId());
+            if (fullUser != null) {
+                session.getAttributes().put("user", fullUser);
+                return fullUser;
+            }
+        } catch (RuntimeException e) {
+            log.warn("Failed to fetch websocket user profile: userId={}", sessionUser.getId(), e);
+        }
+        return sessionUser;
+    }
+
+    private String getDisplayName(User user) {
+        if (user == null) {
+            return "unknown";
+        }
+        if (StrUtil.isNotBlank(user.getUserName())) {
+            return user.getUserName();
+        }
+        if (StrUtil.isNotBlank(user.getUserAccount())) {
+            return user.getUserAccount();
+        }
+        if (user.getId() != null) {
+            return "user-" + user.getId();
+        }
+        return "unknown";
     }
 
     private Long getPictureId(WebSocketSession session) {
