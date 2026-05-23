@@ -35,6 +35,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class PictureEditHandler extends TextWebSocketHandler {
 
+    private static final int MAX_IMAGE_DATA_LENGTH = 8 * 1024 * 1024;
+
     private final UserFeignClient userFeignClient;
 
     private final ObjectMapper objectMapper;
@@ -48,6 +50,11 @@ public class PictureEditHandler extends TextWebSocketHandler {
      * key: pictureId, value: 当前图片关联的在线会话
      */
     private final Map<Long, Set<WebSocketSession>> pictureSessions = new ConcurrentHashMap<>();
+
+    /**
+     * key: pictureId, value: latest unsaved edited image data URL.
+     */
+    private final Map<Long, String> pictureEditingImages = new ConcurrentHashMap<>();
 
     public PictureEditHandler(UserFeignClient userFeignClient) {
         this.userFeignClient = userFeignClient;
@@ -69,6 +76,7 @@ public class PictureEditHandler extends TextWebSocketHandler {
                 String.format("%s 加入了协同编辑", getDisplayName(user))
         ));
         syncPictureStatus(pictureId);
+        sendLatestEditingImage(session, pictureId);
     }
 
     @Override
@@ -81,6 +89,10 @@ public class PictureEditHandler extends TextWebSocketHandler {
         }
         if (PictureEditMessageTypeEnum.EDIT_ACTION.getValue().equals(type)) {
             handleEditAction(session, requestMessage);
+            return;
+        }
+        if (PictureEditMessageTypeEnum.SYNC_IMAGE.getValue().equals(type)) {
+            handleSyncImage(session, requestMessage);
             return;
         }
         if (PictureEditMessageTypeEnum.EXIT_EDIT.getValue().equals(type)) {
@@ -103,6 +115,8 @@ public class PictureEditHandler extends TextWebSocketHandler {
             sessions.remove(session);
             if (sessions.isEmpty()) {
                 pictureSessions.remove(pictureId);
+                pictureEditingUsers.remove(pictureId);
+                pictureEditingImages.remove(pictureId);
             }
         }
         if (released && user != null) {
@@ -163,6 +177,38 @@ public class PictureEditHandler extends TextWebSocketHandler {
         );
     }
 
+    private void handleSyncImage(WebSocketSession session, PictureEditRequestMessage requestMessage) throws IOException {
+        User user = getSessionUser(session);
+        Long pictureId = getPictureId(session);
+        if (user == null || pictureId == null) {
+            return;
+        }
+        Long editingUserId = pictureEditingUsers.get(pictureId);
+        if (editingUserId == null || !editingUserId.equals(user.getId())) {
+            sendMessage(session, PictureEditResponseMessage.error("\u4f60\u8fd8\u6ca1\u6709\u83b7\u5f97\u5f53\u524d\u56fe\u7247\u7684\u7f16\u8f91\u6743"));
+            sendPictureStatus(session, pictureId);
+            return;
+        }
+        String imageData = requestMessage.getImageData();
+        if (StrUtil.isBlank(imageData)) {
+            return;
+        }
+        if (!imageData.startsWith("data:image/")) {
+            sendMessage(session, PictureEditResponseMessage.error("\u65e0\u6548\u7684\u56fe\u7247\u540c\u6b65\u6570\u636e"));
+            return;
+        }
+        if (imageData.length() > MAX_IMAGE_DATA_LENGTH) {
+            sendMessage(session, PictureEditResponseMessage.error("\u56fe\u7247\u540c\u6b65\u6570\u636e\u8fc7\u5927\uff0c\u8bf7\u5148\u4fdd\u5b58\u6216\u51cf\u5c0f\u88c1\u526a\u8303\u56f4"));
+            return;
+        }
+        pictureEditingImages.put(pictureId, imageData);
+        broadcastToPicture(
+                pictureId,
+                PictureEditResponseMessage.syncImage(userFeignClient.getUserVO(user), imageData),
+                session
+        );
+    }
+
     private void handleExitEdit(WebSocketSession session) throws IOException {
         User user = getSessionUser(session);
         Long pictureId = getPictureId(session);
@@ -206,6 +252,17 @@ public class PictureEditHandler extends TextWebSocketHandler {
         List<UserVO> onlineUsers = listOnlineUsers(pictureId);
         UserVO editingUser = getEditingUserVO(pictureId);
         sendMessage(session, PictureEditResponseMessage.syncStatus(onlineUsers, editingUser));
+    }
+
+    private void sendLatestEditingImage(WebSocketSession session, Long pictureId) throws IOException {
+        if (pictureId == null) {
+            return;
+        }
+        String imageData = pictureEditingImages.get(pictureId);
+        if (StrUtil.isBlank(imageData)) {
+            return;
+        }
+        sendMessage(session, PictureEditResponseMessage.syncImage(null, imageData));
     }
 
     private List<UserVO> listOnlineUsers(Long pictureId) {

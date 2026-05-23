@@ -21,4 +21,9 @@ public class PictureEditRequestMessage implements Serializable {
      * 编辑动作
      */
     private String editAction;
+
+    /**
+     * Unsaved edited image data URL.
+     */
+    private String imageData;
 }

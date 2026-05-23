@@ -1,14 +1,9 @@
 package com.fyq.shallowcloudlibrarybackend.controller;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fyq.shallowcloudlibrarybackend.annotation.AuthCheck;
-import com.fyq.shallowcloudlibrarybackend.common.AuthTokenPayload;
-import com.fyq.shallowcloudlibrarybackend.common.AuthTokenUtils;
-import com.fyq.shallowcloudlibrarybackend.common.BaseResponse;
-import com.fyq.shallowcloudlibrarybackend.common.DeleteRequest;
-import com.fyq.shallowcloudlibrarybackend.common.ErrorCode;
-import com.fyq.shallowcloudlibrarybackend.common.ResultUtils;
+import com.fyq.shallowcloudlibrarybackend.common.*;
 import com.fyq.shallowcloudlibrarybackend.constant.AuthConstant;
 import com.fyq.shallowcloudlibrarybackend.constant.UserConstant;
 import com.fyq.shallowcloudlibrarybackend.exception.ThrowUtils;
@@ -16,16 +11,14 @@ import com.fyq.shallowcloudlibrarybackend.mapper.UserMapper;
 import com.fyq.shallowcloudlibrarybackend.model.dto.dashboard.PlatformOverviewRequest;
 import com.fyq.shallowcloudlibrarybackend.model.dto.user.*;
 import com.fyq.shallowcloudlibrarybackend.model.entity.User;
-import com.fyq.shallowcloudlibrarybackend.model.vo.LoginUserVO;
+import com.fyq.shallowcloudlibrarybackend.model.vo.*;
 import com.fyq.shallowcloudlibrarybackend.model.vo.dashboard.PlatformOverviewDailyStatVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.dashboard.PlatformOverviewVO;
 import com.fyq.shallowcloudlibrarybackend.model.vo.dashboard.PlatformPictureStatsVO;
-import com.fyq.shallowcloudlibrarybackend.model.vo.UserVO;
-import com.fyq.shallowcloudlibrarybackend.model.vo.UserScoreInfoVO;
-import com.fyq.shallowcloudlibrarybackend.model.vo.UserScoreRecordVO;
-import com.fyq.shallowcloudlibrarybackend.model.vo.VipPackageVO;
 import com.fyq.shallowcloudlibrarybackend.service.UserScoreService;
 import com.fyq.shallowcloudlibrarybackend.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.fyq.shallowcloudlibrarybackendserviceclient.service.PictureFeignClient;
 import org.fyq.shallowcloudlibrarybackendserviceclient.service.SpaceFeignClient;
 import org.springframework.beans.BeanUtils;
@@ -33,10 +26,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.web.bind.annotation.*;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -47,7 +38,6 @@ import java.util.Optional;
 
 /**
  * UserController
- *
  * @author <a href="https://github.com/Fyongquan">FuYongquan</a>
  * @version 1.0.0
  */
@@ -85,7 +75,6 @@ public class UserController {
 
     /**
      * 用户注册
-     *
      * @param userRegisterRequest
      */
     @PostMapping("/register")
@@ -138,7 +127,6 @@ public class UserController {
 
     /**
      * 用户登录
-     *
      * @param userLoginRequest
      */
     @PostMapping("/login")
@@ -225,7 +213,7 @@ public class UserController {
      */
     @PostMapping("/add")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Long> addUser(@RequestBody UserAddRequest userAddRequest){
+    public BaseResponse<Long> addUser(@RequestBody UserAddRequest userAddRequest) {
         ThrowUtils.throwIf(userAddRequest == null, ErrorCode.PARAMS_ERROR);
         User user = new User();
         BeanUtils.copyProperties(userAddRequest, user);
@@ -243,7 +231,7 @@ public class UserController {
      */
     @GetMapping("/get")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<User> getUserById(@RequestParam("id") long id){
+    public BaseResponse<User> getUserById(@RequestParam("id") long id) {
         ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
         User user = userService.getById(id);
         ThrowUtils.throwIf(user == null, ErrorCode.NOT_FOUND_ERROR);
@@ -254,7 +242,7 @@ public class UserController {
      * 根据 id 获取包装类
      */
     @GetMapping("/get/vo")
-    public BaseResponse<UserVO> getUserVOById(@RequestParam("id") long id){
+    public BaseResponse<UserVO> getUserVOById(@RequestParam("id") long id) {
         BaseResponse<User> response = getUserById(id);
         User user = response.getData();
         return ResultUtils.success(userService.getUserVO(user));
@@ -265,7 +253,7 @@ public class UserController {
      */
     @PostMapping("/delete")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Boolean> deleteUser(@RequestBody DeleteRequest deleteRequest){
+    public BaseResponse<Boolean> deleteUser(@RequestBody DeleteRequest deleteRequest) {
         ThrowUtils.throwIf(deleteRequest == null || deleteRequest.getId() <= 0, ErrorCode.PARAMS_ERROR);
         boolean result = userService.removeById(deleteRequest.getId());
         return ResultUtils.success(result);
@@ -276,7 +264,7 @@ public class UserController {
      */
     @PostMapping("/update")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Boolean> updateUser(@RequestBody UserUpdateRequest userUpdateRequest){
+    public BaseResponse<Boolean> updateUser(@RequestBody UserUpdateRequest userUpdateRequest) {
         ThrowUtils.throwIf(userUpdateRequest == null || userUpdateRequest.getId() == null, ErrorCode.PARAMS_ERROR);
         User user = new User();
         BeanUtils.copyProperties(userUpdateRequest, user);
@@ -290,7 +278,7 @@ public class UserController {
      */
     @PostMapping("/list/page/vo")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Page<UserVO>> listUserVOByPage(@RequestBody UserQueryRequest userQueryRequest){
+    public BaseResponse<Page<UserVO>> listUserVOByPage(@RequestBody UserQueryRequest userQueryRequest) {
         ThrowUtils.throwIf(userQueryRequest == null, ErrorCode.PARAMS_ERROR);
         long current = userQueryRequest.getCurrent();
         long size = userQueryRequest.getPageSize();

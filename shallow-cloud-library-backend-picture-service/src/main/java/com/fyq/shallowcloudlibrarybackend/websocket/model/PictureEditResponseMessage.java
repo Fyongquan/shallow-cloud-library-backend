@@ -35,6 +35,11 @@ public class PictureEditResponseMessage implements Serializable {
     private String editAction;
 
     /**
+     * Unsaved edited image data URL.
+     */
+    private String imageData;
+
+    /**
      * ????????
      */
     private List<UserVO> onlineUsers;
@@ -89,6 +94,14 @@ public class PictureEditResponseMessage implements Serializable {
         responseMessage.setUser(user);
         responseMessage.setMessage(message);
         responseMessage.setEditAction(editAction);
+        return responseMessage;
+    }
+
+    public static PictureEditResponseMessage syncImage(UserVO user, String imageData) {
+        PictureEditResponseMessage responseMessage = new PictureEditResponseMessage();
+        responseMessage.setType(PictureEditMessageTypeEnum.SYNC_IMAGE.getValue());
+        responseMessage.setUser(user);
+        responseMessage.setImageData(imageData);
         return responseMessage;
     }
 }
